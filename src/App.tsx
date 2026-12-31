@@ -104,162 +104,157 @@ export function App() {
 
   return (
     <div className="app-shell">
-      <header className="app-header">
-        <div className="header-inner">
-          <div className="brand-row">
-            <div className="brand-title-group">
-              <h1 className="app-title">Header Schedule Selector</h1>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-              <input
-                ref={jsonInputRef}
-                type="file"
-                accept=".json,application/json"
-                style={{ display: 'none' }}
-                onChange={handleOpenJsonFile}
-              />
-              <button
-                type="button"
-                id="btn-open-json"
-                className="btn btn-secondary btn-sm"
-                onClick={() => jsonInputRef.current?.click()}
-                title="Reopen a saved project file"
-              >
-                <FolderOpen size={14} />
-                Open Project
-              </button>
-              <button
-                type="button"
-                id="btn-save-json"
-                className="btn btn-secondary btn-sm"
-                onClick={handleSaveJson}
-                title="Save project setup and all headers to a project file"
-              >
-                <Save size={14} />
-                Save Project
-              </button>
-              <a
-                href="/logout"
-                id="btn-sign-out"
-                className="btn btn-secondary btn-sm"
-                style={{ textDecoration: 'none' }}
-                title="Sign out of this workspace"
-              >
-                <LogOut size={14} />
-                Sign Out
-              </a>
-            </div>
+      <aside className="app-sidebar no-print" aria-label="Workspace sidebar">
+        <div className="sidebar-brand">
+          <div className="sidebar-logo" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M3 6h18M3 10h18M5 10v10M19 10v10M9 10v10M15 10v10M9 14h6" />
+            </svg>
           </div>
+          <h1 className="sidebar-title">Header Schedule</h1>
+        </div>
 
+        <nav className="sidebar-nav" aria-label="Primary navigation">
+          <button
+            type="button"
+            id="tab-setup"
+            className={`sidebar-btn ${activeTab === 'setup' ? 'active' : ''}`}
+            aria-current={activeTab === 'setup' ? 'page' : undefined}
+            onClick={() => setActiveTab('setup')}
+          >
+            <FolderCog size={17} />
+            <span>1. Project Setup</span>
+          </button>
+          <button
+            type="button"
+            id="tab-sizing"
+            className={`sidebar-btn ${activeTab === 'sizing' ? 'active' : ''}`}
+            aria-current={activeTab === 'sizing' ? 'page' : undefined}
+            onClick={() => setActiveTab('sizing')}
+          >
+            <Calculator size={17} />
+            <span>2. Header Sizing &amp; Report</span>
+            {projectState.items.length > 0 && (
+              <span className="sidebar-count">{projectState.items.length}</span>
+            )}
+          </button>
+          <button
+            type="button"
+            id="tab-export"
+            className={`sidebar-btn ${activeTab === 'export' ? 'active' : ''}`}
+            aria-current={activeTab === 'export' ? 'page' : undefined}
+            onClick={() => setActiveTab('export')}
+          >
+            <FileDown size={17} />
+            <span>Export Preview</span>
+          </button>
+        </nav>
+
+        <div className="sidebar-footer">
+          <input
+            ref={jsonInputRef}
+            type="file"
+            accept=".json,application/json"
+            style={{ display: 'none' }}
+            onChange={handleOpenJsonFile}
+          />
+          <button
+            type="button"
+            id="btn-open-json"
+            className="sidebar-action-btn"
+            onClick={() => jsonInputRef.current?.click()}
+            title="Reopen a saved project file"
+          >
+            <FolderOpen size={16} />
+            <span>Open Project</span>
+          </button>
+          <button
+            type="button"
+            id="btn-save-json"
+            className="sidebar-action-btn"
+            onClick={handleSaveJson}
+            title="Save project setup and all headers to a project file"
+          >
+            <Save size={16} />
+            <span>Save Project</span>
+          </button>
+          <a
+            href="/logout"
+            id="btn-sign-out"
+            className="sidebar-action-btn"
+            title="Sign out of this workspace"
+          >
+            <LogOut size={16} />
+            <span>Sign Out</span>
+          </a>
+        </div>
+      </aside>
+
+      <div className="app-workspace">
+        <main className="app-main">
           {fileFeedback && (
             <div
               role="status"
-              style={{
-                fontSize: '0.8rem',
-                fontWeight: 600,
-                padding: '6px 10px',
-                borderRadius: 'var(--radius-sm)',
-                background: fileFeedback.kind === 'ok' ? 'var(--ok-bg)' : 'var(--danger-bg)',
-                color: fileFeedback.kind === 'ok' ? 'var(--ok)' : 'var(--danger)',
-                border: `1px solid ${fileFeedback.kind === 'ok' ? 'var(--ok-border)' : 'var(--danger-border)'}`,
-              }}
+              className={`workspace-toast ${fileFeedback.kind === 'ok' ? 'ok' : 'err'}`}
             >
               {fileFeedback.text}
             </div>
           )}
 
-          <nav className="tab-nav" aria-label="Primary navigation">
-            <button
-              type="button"
-              id="tab-setup"
-              className={`tab-btn ${activeTab === 'setup' ? 'active' : ''}`}
-              aria-current={activeTab === 'setup' ? 'page' : undefined}
-              onClick={() => setActiveTab('setup')}
-            >
-              <FolderCog size={16} />
-              1. Project Setup
-            </button>
-            <button
-              type="button"
-              id="tab-sizing"
-              className={`tab-btn ${activeTab === 'sizing' ? 'active' : ''}`}
-              aria-current={activeTab === 'sizing' ? 'page' : undefined}
-              onClick={() => setActiveTab('sizing')}
-            >
-              <Calculator size={16} />
-              2. Header Sizing &amp; Report
-              {projectState.items.length > 0 && (
-                <span className="tab-count">{projectState.items.length}</span>
-              )}
-            </button>
-            <button
-              type="button"
-              id="tab-export"
-              className={`tab-btn ${activeTab === 'export' ? 'active' : ''}`}
-              aria-current={activeTab === 'export' ? 'page' : undefined}
-              onClick={() => setActiveTab('export')}
-            >
-              <FileDown size={16} />
-              Export Preview
-            </button>
-          </nav>
-        </div>
-      </header>
+          <aside className="criteria-card" aria-label="Design criteria">
+            <div className="criteria-header">
+              <ShieldCheck size={14} />
+              Design Criteria
+            </div>
+            <ul className="criteria-list">
+              {DESIGN_CRITERIA.map((criterion) => (
+                <li key={criterion}>
+                  <span className="criteria-dot" aria-hidden="true" />
+                  {criterion}
+                </li>
+              ))}
+            </ul>
+          </aside>
 
-      <main className="app-main">
-        <aside className="criteria-card" aria-label="Design criteria">
-          <div className="criteria-header">
-            <ShieldCheck size={14} />
-            Design Criteria
-          </div>
-          <ul className="criteria-list">
-            {DESIGN_CRITERIA.map((criterion) => (
-              <li key={criterion}>
-                <span className="criteria-dot" aria-hidden="true" />
-                {criterion}
-              </li>
-            ))}
-          </ul>
-        </aside>
+          {activeTab === 'setup' && (
+            <ProjectSetupView
+              project={projectState.project}
+              reportCount={projectState.items.length}
+              onChangeProject={handleChangeProject}
+              onContinue={() => setActiveTab('sizing')}
+            />
+          )}
 
-        {activeTab === 'setup' && (
-          <ProjectSetupView
-            project={projectState.project}
-            reportCount={projectState.items.length}
-            onChangeProject={handleChangeProject}
-            onContinue={() => setActiveTab('sizing')}
-          />
-        )}
+          {activeTab === 'sizing' && (
+            <CalculatorView
+              project={projectState.project}
+              items={projectState.items}
+              spanFt={spanFt}
+              snowType={snowType}
+              suggestedMark={suggestedMark}
+              onChangeSpan={setSpanFt}
+              onChangeSnowType={setSnowType}
+              onEditSetup={() => setActiveTab('setup')}
+              onAddToReport={handleAddToReport}
+              onDuplicateItem={handleDuplicateItem}
+              onDeleteItem={handleDeleteItem}
+              onClearAll={handleClearAll}
+            />
+          )}
 
-        {activeTab === 'sizing' && (
-          <CalculatorView
-            project={projectState.project}
-            items={projectState.items}
-            spanFt={spanFt}
-            snowType={snowType}
-            suggestedMark={suggestedMark}
-            onChangeSpan={setSpanFt}
-            onChangeSnowType={setSnowType}
-            onEditSetup={() => setActiveTab('setup')}
-            onAddToReport={handleAddToReport}
-            onDuplicateItem={handleDuplicateItem}
-            onDeleteItem={handleDeleteItem}
-            onClearAll={handleClearAll}
-          />
-        )}
+          {activeTab === 'export' && <ExportView state={projectState} />}
+        </main>
 
-        {activeTab === 'export' && <ExportView state={projectState} />}
-      </main>
-
-      <footer className="app-footer">
-        <span>
-          Source: <code>{HEADER_DATASET.meta.sourceFile}</code> (
-          {HEADER_DATASET.meta.okCount.toLocaleString()} OK,{' '}
-          {HEADER_DATASET.meta.engineeringRequiredCount} Engineering Required). 80–150 psf via
-          NDS-2018 ASD.
-        </span>
-        <span>Works offline · Save/reopen .json anytime</span>
-      </footer>
+        <footer className="app-footer">
+          <span>
+            Source: <code>{HEADER_DATASET.meta.sourceFile}</code> (
+            {HEADER_DATASET.meta.okCount.toLocaleString()} OK,{' '}
+            {HEADER_DATASET.meta.engineeringRequiredCount} Engineering Required). 80–150 psf via
+            NDS-2018 ASD.
+          </span>
+          <span>Works offline · Save/reopen .json anytime</span>
+        </footer>
+      </div>
     </div>
   );
 }

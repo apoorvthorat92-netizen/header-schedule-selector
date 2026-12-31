@@ -101,7 +101,7 @@ function renderLoginPage(errorMessage?: string): Response {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Sign In — Header Schedule Selector</title>
+  <title>Sign In — Header Schedule</title>
   <style>
     *, *::before, *::after { box-sizing: border-box; }
     body {
@@ -111,77 +111,97 @@ function renderLoginPage(errorMessage?: string): Response {
       place-items: center;
       padding: 24px;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-      background: #f4f2ee;
-      color: #1c2530;
+      background-color: #f8f7f4;
+      background-image:
+        linear-gradient(to right, rgba(15, 23, 42, 0.03) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(15, 23, 42, 0.03) 1px, transparent 1px);
+      background-size: 24px 24px;
+      color: #0f172a;
     }
     .card {
       width: 100%;
-      max-width: 400px;
+      max-width: 410px;
       background: #ffffff;
-      border: 1px solid #d8d3c9;
-      border-radius: 12px;
-      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+      border: 1px solid #e2e0da;
+      border-radius: 14px;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
       overflow: hidden;
     }
     .head {
-      padding: 22px 24px 16px;
-      border-bottom: 1px solid #e7e3dc;
-      background: #faf9f7;
+      padding: 24px 26px 20px;
+      background: #0f172a;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .logo {
+      width: 38px;
+      height: 38px;
+      border-radius: 9px;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #7dd3fc;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
     }
     .title {
       margin: 0;
-      font-size: 1.15rem;
+      font-size: 1.12rem;
       font-weight: 700;
       letter-spacing: -0.01em;
-      color: #102a43;
+      color: #ffffff;
     }
     .sub {
-      margin: 4px 0 0;
-      font-size: 0.85rem;
-      color: #52606d;
+      margin: 2px 0 0;
+      font-size: 0.82rem;
+      color: #94a3b8;
     }
     form {
-      padding: 22px 24px 24px;
+      padding: 24px 26px 26px;
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 15px;
     }
     label {
       display: block;
-      font-size: 0.8rem;
+      font-size: 0.78rem;
       font-weight: 600;
-      color: #334e68;
-      margin-bottom: 5px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #475569;
+      margin-bottom: 6px;
     }
     input[type="text"],
     input[type="password"] {
       width: 100%;
-      padding: 10px 12px;
+      padding: 11px 13px;
       font-size: 0.95rem;
-      border: 1px solid #cbd2d9;
+      border: 1px solid #cbd5e1;
       border-radius: 8px;
       background: #ffffff;
-      color: #102a43;
+      color: #0f172a;
       outline: none;
       transition: border-color 0.15s, box-shadow 0.15s;
     }
     input:focus {
-      border-color: #1e4d6b;
-      box-shadow: 0 0 0 3px rgba(30, 77, 107, 0.14);
+      border-color: #0f172a;
+      box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.12);
     }
     button {
       margin-top: 4px;
-      padding: 11px 16px;
-      font-size: 0.95rem;
+      padding: 12px 16px;
+      font-size: 0.94rem;
       font-weight: 600;
       border: none;
       border-radius: 8px;
-      background: #102a43;
+      background: #0f172a;
       color: #ffffff;
       cursor: pointer;
       transition: background 0.15s;
     }
-    button:hover { background: #1e4d6b; }
+    button:hover { background: #1e293b; }
     .err {
       padding: 10px 12px;
       font-size: 0.84rem;
@@ -192,9 +212,9 @@ function renderLoginPage(errorMessage?: string): Response {
       border-radius: 8px;
     }
     .foot {
-      padding: 0 24px 20px;
+      padding: 0 26px 22px;
       font-size: 0.78rem;
-      color: #7b8794;
+      color: #64748b;
       text-align: center;
     }
   </style>
@@ -202,8 +222,15 @@ function renderLoginPage(errorMessage?: string): Response {
 <body>
   <main class="card">
     <div class="head">
-      <h1 class="title">Header Schedule Selector</h1>
-      <p class="sub">Sign in to access this workspace.</p>
+      <div class="logo" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 6h18M3 10h18M5 10v10M19 10v10M9 10v10M15 10v10M9 14h6" />
+        </svg>
+      </div>
+      <div>
+        <h1 class="title">Header Schedule</h1>
+        <p class="sub">Sign in to access this workspace.</p>
+      </div>
     </div>
     <form method="POST" action="/login" autocomplete="on">
       ${errorBlock}
