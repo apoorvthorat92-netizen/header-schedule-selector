@@ -102,6 +102,21 @@ function renderLoginPage(errorMessage?: string): Response {
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sign In — Header Schedule</title>
+  <meta name="description" content="Timber header sizing &amp; multi-page PDF calculation reports." />
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Header Schedule" />
+  <meta property="og:description" content="Timber header sizing &amp; multi-page PDF calculation reports." />
+  <meta property="og:url" content="https://header-schedule.strucdesigner.workers.dev" />
+  <meta property="og:image" content="https://header-schedule.strucdesigner.workers.dev/og-image.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Header Schedule" />
+  <meta name="twitter:description" content="Timber header sizing &amp; multi-page PDF calculation reports." />
+  <meta name="twitter:image" content="https://header-schedule.strucdesigner.workers.dev/og-image.png" />
   <style>
     *, *::before, *::after { box-sizing: border-box; }
     body {
@@ -290,6 +305,24 @@ export default {
 
     const url = new URL(request.url);
     const { pathname } = url;
+
+    // Allow public branding assets so forwarded link previews and tab icons render without login.
+    const isPublicBrandAsset =
+      (request.method === 'GET' || request.method === 'HEAD') &&
+      (pathname === '/favicon.svg' ||
+        pathname === '/apple-touch-icon.png' ||
+        pathname === '/og-image.png');
+    if (isPublicBrandAsset) {
+      const brandRes = await env.ASSETS.fetch(request);
+      const headers = new Headers(brandRes.headers);
+      headers.set('Cache-Control', 'public, max-age=86400');
+      headers.set('X-Content-Type-Options', 'nosniff');
+      return new Response(brandRes.body, {
+        status: brandRes.status,
+        statusText: brandRes.statusText,
+        headers,
+      });
+    }
 
     if (pathname === '/logout') {
       return redirect('/login', clearSessionCookie());
