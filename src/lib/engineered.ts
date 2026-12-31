@@ -1,3 +1,4 @@
+import { WALL_DEAD_PSF } from './constants';
 import { lookupHeader } from './lookup';
 import type { LookupInput, LookupResult, WindExposure } from './types';
 
@@ -19,6 +20,7 @@ export interface EngineeredMemberSpec {
 
 export interface LoadCheckSummary {
   wDeadPlf: number;
+  wWallPlf: number;
   wFloorLivePlf: number;
   wRoofLivePlf: number;
   wSnowPlf: number;
@@ -47,10 +49,12 @@ export interface LoadCheckSummary {
 export interface EngineeredResult {
   kind: 'ENGINEERED_OK' | 'ENGINEERED_EXCEEDED';
   exposure: WindExposure;
+  exposureDWarning: boolean;
   spanFt: number;
   roofTribFt: number;
   floorTribFt: number;
   roofSnowPsf: number;
+  wallHeightFt: number;
   kingStuds: number;
   trimmers: number | null;
   selectedMember: EngineeredMemberSpec | null;
@@ -73,6 +77,7 @@ export const ROOF_DEAD_PSF = 15;
 export const FLOOR_DEAD_PSF = 15;
 export const FLOOR_LIVE_PSF = 40;
 export const ROOF_LIVE_PSF = 20; // Non-concurrent with Snow S per ASCE 7 ASD 2.4.1
+export { WALL_DEAD_PSF };
 
 function lvlDepthFactor(depthIn: number): number {
   return Math.pow(12 / depthIn, 0.136);
@@ -245,6 +250,10 @@ function formatInches(val: number): string {
 /**
  * Exact minimum full-height (king) studs per IRC 2018 Table R602.7.5
  * (matches header_table.csv king_studs_exp_b / king_studs_exp_c identically).
+ *
+ * NOTE: Exposure D is NOT included in prescriptive IRC Table R602.7.5.
+ * For Exposure D, this returns the Exposure C count as a minimum reference baseline only;
+ * lateral wind design by a licensed PE is required.
  */
 export function getKingStudsR602_7_5(spanFt: number, exposure: WindExposure): number {
   if (spanFt <= 4) return 1;
@@ -262,15 +271,18 @@ interface LoadCombo {
 function buildLoadCombos(
   roofTribFt: number,
   floorTribFt: number,
-  roofSnowPsf: number
+  roofSnowPsf: number,
+  wallHeightFt: number
 ): {
   wDeadPlf: number;
+  wWallPlf: number;
   wFloorLivePlf: number;
   wRoofLivePlf: number;
   wSnowPlf: number;
   combos: LoadCombo[];
 } {
-  const wDeadPlf = ROOF_DEAD_PSF * roofTribFt + FLOOR_DEAD_PSF * floorTribFt;
+  const wWallPlf = WALL_DEAD_PSF * Math.max(0, wallHeightFt);
+  const wDeadPlf = ROOF_DEAD_PSF * roofTribFt + FLOOR_DEAD_PSF * floorTribFt + wWallPlf;
   const wFloorLivePlf = FLOOR_LIVE_PSF * floorTribFt;
   const wRoofLivePlf = ROOF_LIVE_PSF * roofTribFt;
   const wSnowPlf = roofSnowPsf * roofTribFt;
@@ -292,7 +304,7 @@ function buildLoadCombos(
     },
   ];
 
-  return { wDeadPlf, wFloorLivePlf, wRoofLivePlf, wSnowPlf, combos };
+  return { wDeadPlf, wWallPlf, wFloorLivePlf, wRoofLivePlf, wSnowPlf, combos };
 }
 
 function evaluateMember(
@@ -300,7 +312,8 @@ function evaluateMember(
   spanFt: number,
   roofTribFt: number,
   floorTribFt: number,
-  roofSnowPsf: number
+  roofSnowPsf: number,
+  wallHeightFt: number
 ): { passes: boolean; trimmers: number; loads: LoadCheckSummary } {
   const totalWidthIn = spec.plies * spec.widthIn;
   const depthIn = spec.depthIn;
@@ -308,10 +321,11 @@ function evaluateMember(
   const sectionModulus = (totalWidthIn * depthIn * depthIn) / 6;
   const momentOfInertia = (totalWidthIn * Math.pow(depthIn, 3)) / 12;
 
-  const { wDeadPlf, wFloorLivePlf, wRoofLivePlf, wSnowPlf, combos } = buildLoadCombos(
+  const { wDeadPlf, wWallPlf, wFloorLivePlf, wRoofLivePlf, wSnowPlf, combos } = buildLoadCombos(
     roofTribFt,
     floorTribFt,
-    roofSnowPsf
+    roofSnowPsf,
+    wallHeightFt
   );
 
   let maxBendingUtil = 0;
@@ -388,6 +402,7 @@ function evaluateMember(
     trimmers,
     loads: {
       wDeadPlf,
+      wWallPlf,
       wFloorLivePlf,
       wRoofLivePlf,
       wSnowPlf,
@@ -416,18 +431,23 @@ function evaluateMember(
 }
 
 /**
- * Pure ANSI/AWC NDS-2018 ASD engineered header sizing for roof snow loads > 70 psf (up to 150 psf).
- * Selection order: HF #2 sawn lumber -> 2.0E LVL -> 2.0E PSL.
+ * Pure ANSI/AWC NDS-2018 ASD engineered header sizing.
+ * Used when roof_snow > 70 psf, exterior wall height on header > 0 ft, or Wind Exposure D.
+ * Selection order prefers 2-ply headers (leaving cavity for insulation in 2x6 walls):
+ *   (2) HF #2 -> (2) 2.0E LVL -> (3) HF #2 -> (3) 2.0E LVL -> (1) 5 1/4" 2.0E PSL.
  */
 export function calculateEngineeredHeader(input: LookupInput): EngineeredResult {
+  const wallHeightFt = Math.max(0, input.wall_height_ft ?? 0);
   const kingStuds = getKingStudsR602_7_5(input.span_ft, input.exposure);
+  const exposureDWarning = input.exposure === 'D';
 
   let lastEvaluated = evaluateMember(
     ENGINEERED_MEMBER_CATALOG[ENGINEERED_MEMBER_CATALOG.length - 1],
     input.span_ft,
     input.roof_trib_ft,
     input.floor_trib_ft,
-    input.roof_snow
+    input.roof_snow,
+    wallHeightFt
   );
 
   for (const spec of ENGINEERED_MEMBER_CATALOG) {
@@ -436,7 +456,8 @@ export function calculateEngineeredHeader(input: LookupInput): EngineeredResult 
       input.span_ft,
       input.roof_trib_ft,
       input.floor_trib_ft,
-      input.roof_snow
+      input.roof_snow,
+      wallHeightFt
     );
     lastEvaluated = evalRes;
 
@@ -444,10 +465,12 @@ export function calculateEngineeredHeader(input: LookupInput): EngineeredResult 
       return {
         kind: 'ENGINEERED_OK',
         exposure: input.exposure,
+        exposureDWarning,
         spanFt: input.span_ft,
         roofTribFt: input.roof_trib_ft,
         floorTribFt: input.floor_trib_ft,
         roofSnowPsf: input.roof_snow,
+        wallHeightFt,
         kingStuds,
         trimmers: evalRes.trimmers,
         selectedMember: spec,
@@ -465,10 +488,12 @@ export function calculateEngineeredHeader(input: LookupInput): EngineeredResult 
   return {
     kind: 'ENGINEERED_EXCEEDED',
     exposure: input.exposure,
+    exposureDWarning,
     spanFt: input.span_ft,
     roofTribFt: input.roof_trib_ft,
     floorTribFt: input.floor_trib_ft,
     roofSnowPsf: input.roof_snow,
+    wallHeightFt,
     kingStuds,
     trimmers: null,
     selectedMember: null,
@@ -478,17 +503,17 @@ export function calculateEngineeredHeader(input: LookupInput): EngineeredResult 
     loads: lastEvaluated.loads,
     note:
       'Even 5 1/4" x 18" 2.0E PSL exceeds bending, shear, or deflection limits for this load case. Use glulam, steel beam, or custom PE-engineered design.',
-    fallbackCheckOrder: 'HF #2 → 2.0E LVL → 2.0E PSL',
+    fallbackCheckOrder: '(2) HF #2 → (2) 2.0E LVL → (3) HF #2 → (3) LVL → PSL',
   };
 }
 
 /**
  * Unified entry point used by Calculator, Report Builder, and Exports:
- *   - roof_snow <= 70: exact verbatim lookup against header_table.csv
- *   - roof_snow > 70 (80–150 psf): NDS-2018 ASD engineered sizing (HF #2 -> 2.0E LVL -> 2.0E PSL)
+ *   - roof_snow <= 70, wall_height_ft === 0, and Exposure B or C: exact verbatim CSV lookup
+ *   - roof_snow > 70, wall_height_ft > 0, or Exposure D: NDS-2018 ASD engineered sizing
  */
 export function resolveHeader(input: LookupInput): UnifiedLookupResult {
-  if (input.roof_snow > 70) {
+  if (input.roof_snow > 70 || (input.wall_height_ft ?? 0) > 0 || input.exposure === 'D') {
     return calculateEngineeredHeader(input);
   }
   return lookupHeader(input);

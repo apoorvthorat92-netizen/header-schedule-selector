@@ -13,6 +13,7 @@ export const DEFAULT_PROJECT_STATE: ProjectState = {
     defaultExposure: 'C',
     defaultRoofTrib: 10,
     defaultFloorTrib: 20,
+    defaultWallHeightFt: 0,
   },
   items: [],
 };
@@ -43,7 +44,9 @@ export function loadProjectState(): ProjectState {
             ? parsed.project.unheatedSnow
             : def.unheatedSnow,
         defaultExposure:
-          parsed.project?.defaultExposure === 'B' || parsed.project?.defaultExposure === 'C'
+          parsed.project?.defaultExposure === 'B' ||
+          parsed.project?.defaultExposure === 'C' ||
+          parsed.project?.defaultExposure === 'D'
             ? parsed.project.defaultExposure
             : def.defaultExposure,
         defaultRoofTrib:
@@ -54,6 +57,10 @@ export function loadProjectState(): ProjectState {
           typeof parsed.project?.defaultFloorTrib === 'number'
             ? parsed.project.defaultFloorTrib
             : def.defaultFloorTrib,
+        defaultWallHeightFt:
+          typeof parsed.project?.defaultWallHeightFt === 'number'
+            ? parsed.project.defaultWallHeightFt
+            : def.defaultWallHeightFt,
       },
       items: Array.isArray(parsed.items) ? (parsed.items as ScheduleItem[]) : [],
     };

@@ -109,4 +109,34 @@ describe('Engineered NDS-2018 ASD header sizing (80–150 psf)', () => {
     });
     expect(['ENGINEERED_OK', 'ENGINEERED_EXCEEDED']).toContain(engRes.kind);
   });
+
+  it('routes Exposure D and wall_height_ft > 0 to NDS engine with clear warnings', () => {
+    const expDRes = resolveHeader({
+      exposure: 'D',
+      span_ft: 10,
+      roof_trib_ft: 10,
+      floor_trib_ft: 0,
+      roof_snow: 30,
+    });
+    expect(expDRes.kind === 'ENGINEERED_OK' || expDRes.kind === 'ENGINEERED_EXCEEDED').toBe(true);
+    if (expDRes.kind === 'ENGINEERED_OK' || expDRes.kind === 'ENGINEERED_EXCEEDED') {
+      expect(expDRes.exposureDWarning).toBe(true);
+      expect(expDRes.kingStuds).toBe(3); // Exp C minimum baseline for 10 ft
+    }
+
+    const wallRes = resolveHeader({
+      exposure: 'C',
+      span_ft: 10,
+      roof_trib_ft: 10,
+      floor_trib_ft: 0,
+      roof_snow: 30,
+      wall_height_ft: 10,
+    });
+    expect(wallRes.kind === 'ENGINEERED_OK' || wallRes.kind === 'ENGINEERED_EXCEEDED').toBe(true);
+    if (wallRes.kind === 'ENGINEERED_OK' || wallRes.kind === 'ENGINEERED_EXCEEDED') {
+      expect(wallRes.wallHeightFt).toBe(10);
+      expect(wallRes.loads.wWallPlf).toBe(150); // 10 ft * 15 psf
+      expect(wallRes.loads.wDeadPlf).toBe(15 * 10 + 150); // roof dead + wall dead
+    }
+  });
 });

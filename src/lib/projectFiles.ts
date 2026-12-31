@@ -4,6 +4,7 @@ import {
   FLOOR_TRIB_OPTIONS,
   ROOF_TRIB_OPTIONS,
   SPAN_OPTIONS,
+  WALL_HEIGHT_OPTIONS,
 } from './constants';
 import { createId, nextSuggestedMark } from './storage';
 import type { ProjectInfo, ProjectState, ScheduleItem, SnowType, WindExposure } from './types';
@@ -86,6 +87,9 @@ export function parseProjectJson(rawText: string): ProjectState {
     defaultFloorTrib: isValidNumberIn(p.defaultFloorTrib, FLOOR_TRIB_OPTIONS)
       ? p.defaultFloorTrib
       : 20,
+    defaultWallHeightFt: isValidNumberIn(p.defaultWallHeightFt, WALL_HEIGHT_OPTIONS)
+      ? p.defaultWallHeightFt
+      : 0,
   };
 
   if (!Array.isArray(obj.items)) {
@@ -108,6 +112,9 @@ export function parseProjectJson(rawText: string): ProjectState {
     const floor_trib_ft = isValidNumberIn(r.floor_trib_ft, FLOOR_TRIB_OPTIONS)
       ? r.floor_trib_ft
       : project.defaultFloorTrib;
+    const wall_height_ft = isValidNumberIn(r.wall_height_ft, WALL_HEIGHT_OPTIONS)
+      ? r.wall_height_ft
+      : project.defaultWallHeightFt;
     const snowType: SnowType | undefined =
       r.snowType === 'heated' || r.snowType === 'unheated' ? r.snowType : undefined;
     const roof_snow = isValidNumberIn(r.roof_snow, ALL_SNOW_OPTIONS)
@@ -125,6 +132,7 @@ export function parseProjectJson(rawText: string): ProjectState {
       roof_trib_ft,
       floor_trib_ft,
       roof_snow,
+      wall_height_ft,
       snowType,
       note: typeof r.note === 'string' ? r.note : '',
     };
@@ -239,6 +247,7 @@ export function parseBatchCsv(
   const expCol = findCol('exposure', 'exp', 'windexposure');
   const roofCol = findCol('rooftrib', 'rooftribft', 'roof');
   const floorCol = findCol('floortrib', 'floortribft', 'floor');
+  const wallCol = findCol('wallheight', 'wallheightft', 'extwallheight', 'wall');
   const noteCol = findCol('note', 'notes', 'comment', 'location');
 
   const added: ScheduleItem[] = [];
@@ -281,6 +290,11 @@ export function parseBatchCsv(
       ? rawFloor
       : project.defaultFloorTrib;
 
+    const rawWall = wallCol >= 0 ? Number.parseInt(r[wallCol] ?? '', 10) : NaN;
+    const wall_height_ft = isValidNumberIn(rawWall, WALL_HEIGHT_OPTIONS)
+      ? rawWall
+      : project.defaultWallHeightFt;
+
     const note = noteCol >= 0 ? (r[noteCol] ?? '').trim() : '';
     const roof_snow = snowType === 'heated' ? project.heatedSnow : project.unheatedSnow;
 
@@ -293,6 +307,7 @@ export function parseBatchCsv(
       roof_trib_ft,
       floor_trib_ft,
       roof_snow,
+      wall_height_ft,
       snowType,
       note,
     };

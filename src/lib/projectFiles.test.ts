@@ -12,6 +12,7 @@ const SAMPLE_PROJECT: ProjectInfo = {
   defaultExposure: 'C',
   defaultRoofTrib: 10,
   defaultFloorTrib: 20,
+  defaultWallHeightFt: 0,
 };
 
 describe('Project JSON save & reopen', () => {
@@ -28,6 +29,7 @@ describe('Project JSON save & reopen', () => {
           roof_trib_ft: 10,
           floor_trib_ft: 20,
           roof_snow: 30,
+          wall_height_ft: 0,
           snowType: 'heated',
           note: 'Great room slider',
         },
@@ -40,6 +42,7 @@ describe('Project JSON save & reopen', () => {
           roof_trib_ft: 15,
           floor_trib_ft: 0,
           roof_snow: 100,
+          wall_height_ft: 0,
           snowType: 'unheated',
           note: 'Cold garage',
         },

@@ -366,8 +366,13 @@ export function downloadFullReportPdf(state: ProjectState): void {
         ['Roof Snow Condition', snowTypeLabel, 'Selected per header'],
         ['Applied Roof Snow Load (S)', `${item.roof_snow} psf`, isEngineered ? 'NDS-2018 ASD mode' : 'header_table.csv'],
         ['Roof Live Load (Lr)', '20 psf (non-concurrent with S)', 'ASCE 7 ASD 2.4.1'],
-        ['Wind Exposure Category', `Exposure ${item.exposure}`, 'IRC 2018 Table R602.7.5'],
+        ['Wind Exposure Category', `Exposure ${item.exposure}${item.exposure === 'D' ? ' (PE req’d)' : ''}`, 'IRC 2018 Table R602.7.5'],
         ['Roof / Floor Tributary', `${item.roof_trib_ft} ft / ${item.floor_trib_ft} ft`, 'Lookup / line load width'],
+        [
+          'Ext. Wall Height on Header',
+          `${item.wall_height_ft ?? 0} ft${(item.wall_height_ft ?? 0) > 0 ? ` (+${(item.wall_height_ft ?? 0) * 15} plf dead)` : ''}`,
+          '15 psf (2x6 wall, conservative)',
+        ],
       ],
       columnStyles: {
         0: { cellWidth: contentWidth * 0.36, fontStyle: 'bold' },

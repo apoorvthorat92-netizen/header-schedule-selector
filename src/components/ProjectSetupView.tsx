@@ -5,6 +5,8 @@ import {
   FLOOR_TRIB_OPTIONS,
   ROOF_SNOW_OPTIONS,
   ROOF_TRIB_OPTIONS,
+  WALL_DEAD_PSF,
+  WALL_HEIGHT_OPTIONS,
 } from '../lib/constants';
 import type { ProjectInfo, WindExposure } from '../lib/types';
 
@@ -197,7 +199,7 @@ export function ProjectSetupView({
             <h3 className="setup-section-title">
               3. Table Lookup Defaults <span className="field-hint">(can be overridden per header)</span>
             </h3>
-            <div className="setup-grid-3">
+            <div className="setup-grid-2">
               <div className="field-group">
                 <label htmlFor="setup-exposure" className="field-label">
                   Wind Exposure
@@ -216,6 +218,33 @@ export function ProjectSetupView({
                   {EXPOSURE_OPTIONS.map((exp) => (
                     <option key={exp} value={exp}>
                       Exposure {exp}
+                      {exp === 'D' ? ' (PE req’d for king studs)' : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="field-group">
+                <div className="field-label-row">
+                  <label htmlFor="setup-wall-height" className="field-label">
+                    Ext. Wall Height on Header
+                  </label>
+                  <span className="field-hint">{WALL_DEAD_PSF} psf dead load</span>
+                </div>
+                <select
+                  id="setup-wall-height"
+                  className="select-input mono"
+                  value={project.defaultWallHeightFt}
+                  onChange={(e) =>
+                    onChangeProject({
+                      ...project,
+                      defaultWallHeightFt: Number.parseInt(e.target.value, 10),
+                    })
+                  }
+                >
+                  {WALL_HEIGHT_OPTIONS.map((v) => (
+                    <option key={v} value={v}>
+                      {v === 0 ? '0 ft (no wall above header)' : `${v} ft (+${v * WALL_DEAD_PSF} plf dead)`}
                     </option>
                   ))}
                 </select>

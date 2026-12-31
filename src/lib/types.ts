@@ -1,4 +1,4 @@
-export type WindExposure = 'B' | 'C';
+export type WindExposure = 'B' | 'C' | 'D';
 
 export type RowStatus = 'OK' | 'ENGINEERING_REQUIRED';
 
@@ -55,6 +55,7 @@ export interface LookupInput {
   roof_trib_ft: number;
   floor_trib_ft: number;
   roof_snow: number;
+  wall_height_ft?: number;
 }
 
 export interface LookupResultOk {
@@ -100,6 +101,7 @@ export interface ScheduleItem {
   roof_trib_ft: number;
   floor_trib_ft: number;
   roof_snow: number;
+  wall_height_ft?: number;
   snowType?: SnowType;
   note?: string;
 }
@@ -114,6 +116,7 @@ export interface ProjectInfo {
   defaultExposure: WindExposure;
   defaultRoofTrib: number;
   defaultFloorTrib: number;
+  defaultWallHeightFt: number;
 }
 
 export interface ProjectState {

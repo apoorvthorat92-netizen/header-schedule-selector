@@ -20,6 +20,8 @@ import {
   FLOOR_TRIB_OPTIONS,
   ROOF_TRIB_OPTIONS,
   SPAN_OPTIONS,
+  WALL_DEAD_PSF,
+  WALL_HEIGHT_OPTIONS,
 } from '../lib/constants';
 import { downloadFullReportPdf, downloadScheduleCsv, downloadSchedulePdf } from '../lib/export';
 import { resolveHeader } from '../lib/engineered';
@@ -66,6 +68,7 @@ export function CalculatorView({
   const [overrideExp, setOverrideExp] = useState<WindExposure | null>(null);
   const [overrideRoof, setOverrideRoof] = useState<number | null>(null);
   const [overrideFloor, setOverrideFloor] = useState<number | null>(null);
+  const [overrideWallHeight, setOverrideWallHeight] = useState<number | null>(null);
   const [addedToast, setAddedToast] = useState<string | null>(null);
   const [batchFeedback, setBatchFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(
     null
@@ -79,6 +82,7 @@ export function CalculatorView({
   const activeExposure = overrideExp ?? project.defaultExposure;
   const activeRoofTrib = overrideRoof ?? project.defaultRoofTrib;
   const activeFloorTrib = overrideFloor ?? project.defaultFloorTrib;
+  const activeWallHeight = overrideWallHeight ?? project.defaultWallHeightFt;
   const activeSnow = snowType === 'heated' ? project.heatedSnow : project.unheatedSnow;
 
   useEffect(() => {
@@ -93,13 +97,14 @@ export function CalculatorView({
     return () => window.clearTimeout(t);
   }, [batchFeedback]);
 
-  // Synchronous lookup: <=70 psf exact CSV lookup; 80–150 psf NDS-2018 ASD engineered sizing.
+  // Synchronous lookup: <=70 psf, no wall above, Exp B/C -> exact CSV; otherwise NDS-2018 ASD.
   const result = resolveHeader({
     exposure: activeExposure,
     span_ft: spanFt,
     roof_trib_ft: activeRoofTrib,
     floor_trib_ft: activeFloorTrib,
     roof_snow: activeSnow,
+    wall_height_ft: activeWallHeight,
   });
 
   const handleAdd = () => {
@@ -113,6 +118,7 @@ export function CalculatorView({
       roof_trib_ft: activeRoofTrib,
       floor_trib_ft: activeFloorTrib,
       roof_snow: activeSnow,
+      wall_height_ft: activeWallHeight,
       snowType,
       note: note.trim(),
     });
@@ -172,6 +178,7 @@ export function CalculatorView({
           roof_trib_ft: item.roof_trib_ft,
           floor_trib_ft: item.floor_trib_ft,
           roof_snow: item.roof_snow,
+          wall_height_ft: item.wall_height_ft ?? 0,
         }),
       })),
     [items]
@@ -205,7 +212,10 @@ export function CalculatorView({
   const projectState: ProjectState = { project, items };
   const hasProjectLabel = project.projectNumber.trim() || project.name.trim();
   const hasCustomOverride =
-    overrideExp !== null || overrideRoof !== null || overrideFloor !== null;
+    overrideExp !== null ||
+    overrideRoof !== null ||
+    overrideFloor !== null ||
+    overrideWallHeight !== null;
 
   const cardStatusClass =
     result.kind === 'ENGINEERING_REQUIRED' || result.kind === 'ENGINEERED_EXCEEDED'
@@ -236,6 +246,15 @@ export function CalculatorView({
             </span>
             <span>
               Trib: <strong>R{project.defaultRoofTrib} / F{project.defaultFloorTrib} ft</strong>
+            </span>
+            <span>
+              Wall Ht:{' '}
+              <strong>
+                {project.defaultWallHeightFt} ft
+                {project.defaultWallHeightFt > 0
+                  ? ` (+${project.defaultWallHeightFt * WALL_DEAD_PSF} plf)`
+                  : ''}
+              </strong>
             </span>
           </div>
         </div>
@@ -427,6 +446,26 @@ export function CalculatorView({
                     </select>
                   </div>
 
+                  <div className="field-group" style={{ gridColumn: '1 / -1' }}>
+                    <label htmlFor="ov-wall" className="field-label">
+                      Ext. Wall Height on Header ({WALL_DEAD_PSF} psf dead load)
+                    </label>
+                    <select
+                      id="ov-wall"
+                      className="select-input mono"
+                      value={activeWallHeight}
+                      onChange={(e) => setOverrideWallHeight(Number.parseInt(e.target.value, 10))}
+                    >
+                      {WALL_HEIGHT_OPTIONS.map((v) => (
+                        <option key={v} value={v}>
+                          {v === 0
+                            ? '0 ft (no wall above header)'
+                            : `${v} ft (+${v * WALL_DEAD_PSF} plf dead load)`}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
                   {hasCustomOverride && (
                     <button
                       type="button"
@@ -436,6 +475,7 @@ export function CalculatorView({
                         setOverrideExp(null);
                         setOverrideRoof(null);
                         setOverrideFloor(null);
+                        setOverrideWallHeight(null);
                       }}
                     >
                       Reset to Project Setup Defaults
@@ -605,22 +645,51 @@ export function CalculatorView({
                     <div className="metric-value" id="result-kings">
                       {result.kingStuds}
                     </div>
-                    <div className="metric-sub">IRC 2018 Table R602.7.5</div>
+                    <div className="metric-sub">
+                      {result.exposureDWarning
+                        ? 'Ref (Exp C min) — PE req’d'
+                        : 'IRC 2018 Table R602.7.5'}
+                    </div>
                   </div>
                 </div>
 
                 <div className="input-summary-strip" style={{ gap: '6px 16px' }}>
                   <span>Combo: {result.loads.governingComboLabel} (CD={result.loads.governingCd})</span>
                   <span>w={Math.round(result.loads.wGovPlf)} plf</span>
+                  {result.wallHeightFt > 0 && (
+                    <span>
+                      Wall Dead: +{Math.round(result.loads.wWallPlf)} plf ({result.wallHeightFt} ft × {WALL_DEAD_PSF} psf)
+                    </span>
+                  )}
                   <span>Bending: {(result.loads.bendingUtil * 100).toFixed(0)}%</span>
                   <span>Shear: {(result.loads.shearUtil * 100).toFixed(0)}%</span>
                   <span>Snow Defl: {(result.loads.snowDeflUtil * 100).toFixed(0)}%</span>
                   <span>Total Defl: {(result.loads.totalDeflUtil * 100).toFixed(0)}%</span>
                   <span>Bearing: {(result.loads.bearingUtil * 100).toFixed(0)}%</span>
                 </div>
+                {result.exposureDWarning && (
+                  <p
+                    className="field-hint"
+                    style={{
+                      marginTop: '-6px',
+                      color: 'var(--danger)',
+                      fontWeight: 600,
+                    }}
+                  >
+                    Wind Exposure D is not in prescriptive IRC Table R602.7.5. King stud count shown
+                    uses Exposure C as a minimum reference baseline only — PE wind verification is
+                    required.
+                  </p>
+                )}
                 <p className="field-hint" style={{ marginTop: '-10px' }}>
                   Roof live load <code>Lr = 20 psf</code> checked non-concurrent with snow{' '}
-                  <code>S = {result.roofSnowPsf} psf</code> per ASCE 7 ASD 2.4.1 (S governs).{' '}
+                  <code>S = {result.roofSnowPsf} psf</code> per ASCE 7 ASD 2.4.1.{' '}
+                  {result.wallHeightFt > 0 && (
+                    <>
+                      2x6 wall dead load uses <code>15 psf</code> (conservative vs. ASCE 7
+                      C3.1-1a typical ~11–12 psf siding).{' '}
+                    </>
+                  )}
                   {result.note}
                 </p>
               </>
