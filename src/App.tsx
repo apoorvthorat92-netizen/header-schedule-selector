@@ -130,9 +130,6 @@ export function App() {
           <div className="brand-row">
             <div className="brand-title-group">
               <h1 className="app-title">Header Schedule Selector</h1>
-              <span className="app-subtitle">
-                Desktop workflow · US single-family, timber framed (Colorado)
-              </span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
               <input
