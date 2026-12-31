@@ -104,6 +104,9 @@ function renderLoginPage(errorMessage?: string): Response {
   <title>Sign In — Header Schedule</title>
   <meta name="description" content="Timber header sizing &amp; multi-page PDF calculation reports." />
   <meta name="theme-color" content="#0f172a" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
   <meta property="og:type" content="website" />
@@ -125,7 +128,7 @@ function renderLoginPage(errorMessage?: string): Response {
       display: grid;
       place-items: center;
       padding: 24px;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       background-color: #f8f7f4;
       background-image:
         linear-gradient(to right, rgba(15, 23, 42, 0.03) 1px, transparent 1px),

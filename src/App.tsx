@@ -4,7 +4,6 @@ import { CalculatorView } from './components/CalculatorView';
 import { ExportView } from './components/ExportView';
 import { ProjectSetupView } from './components/ProjectSetupView';
 import { DEFAULT_INPUT, DESIGN_CRITERIA } from './lib/constants';
-import { HEADER_DATASET } from './lib/lookup';
 import { downloadProjectJson, parseProjectJson } from './lib/projectFiles';
 import {
   createId,
@@ -221,7 +220,6 @@ export function App() {
               project={projectState.project}
               reportCount={projectState.items.length}
               onChangeProject={handleChangeProject}
-              onContinue={() => setActiveTab('sizing')}
             />
           )}
 
@@ -244,16 +242,6 @@ export function App() {
 
           {activeTab === 'export' && <ExportView state={projectState} />}
         </main>
-
-        <footer className="app-footer">
-          <span>
-            Source: <code>{HEADER_DATASET.meta.sourceFile}</code> (
-            {HEADER_DATASET.meta.okCount.toLocaleString()} OK,{' '}
-            {HEADER_DATASET.meta.engineeringRequiredCount} Engineering Required). 80–150 psf via
-            NDS-2018 ASD.
-          </span>
-          <span>Works offline · Save/reopen .json anytime</span>
-        </footer>
       </div>
     </div>
   );

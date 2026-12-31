@@ -1,4 +1,4 @@
-import { ArrowRight, Flame, Snowflake } from 'lucide-react';
+import { Flame, Snowflake } from 'lucide-react';
 import {
   EXPOSURE_OPTIONS,
   EXTENDED_SNOW_OPTIONS,
@@ -10,22 +10,15 @@ interface ProjectSetupViewProps {
   project: ProjectInfo;
   reportCount: number;
   onChangeProject: (next: ProjectInfo) => void;
-  onContinue: () => void;
 }
 
 export function ProjectSetupView({
   project,
   reportCount,
   onChangeProject,
-  onContinue,
 }: ProjectSetupViewProps) {
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    onContinue();
-  };
-
   return (
-    <form onSubmit={handleSubmit} className="setup-container">
+    <form onSubmit={(e) => e.preventDefault()} className="setup-container">
       <section className="panel" aria-labelledby="setup-heading">
         <div className="panel-header">
           <div>
@@ -214,14 +207,6 @@ export function ProjectSetupView({
                 IRC Table R602.7.5 covers B and C only; Exposure D requires PE verification.
               </span>
             </div>
-          </div>
-
-          <div className="setup-footer">
-            <span className="field-hint">Saved automatically in your browser.</span>
-            <button type="submit" id="btn-continue-sizing" className="btn btn-primary btn-lg">
-              Continue to Header Sizing
-              <ArrowRight size={17} />
-            </button>
           </div>
         </div>
       </section>
