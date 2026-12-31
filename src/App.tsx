@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Calculator, FileDown, FolderCog, FolderOpen, Save, ShieldCheck, Table2 } from 'lucide-react';
+import { Calculator, FileDown, FolderCog, FolderOpen, Save, ShieldCheck } from 'lucide-react';
 import { CalculatorView } from './components/CalculatorView';
 import { ExportView } from './components/ExportView';
 import { ProjectSetupView } from './components/ProjectSetupView';
-import { TableBrowserView } from './components/TableBrowserView';
 import { DEFAULT_INPUT, DESIGN_CRITERIA } from './lib/constants';
 import { HEADER_DATASET } from './lib/lookup';
 import { downloadProjectJson, parseProjectJson } from './lib/projectFiles';
@@ -13,9 +12,9 @@ import {
   nextSuggestedMark,
   saveProjectState,
 } from './lib/storage';
-import type { LookupInput, ProjectInfo, ProjectState, ScheduleItem, SnowType } from './lib/types';
+import type { ProjectInfo, ProjectState, ScheduleItem, SnowType } from './lib/types';
 
-type TabKey = 'setup' | 'sizing' | 'export' | 'browser';
+type TabKey = 'setup' | 'sizing' | 'export';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<TabKey>('setup');
@@ -99,18 +98,6 @@ export function App() {
         text: err instanceof Error ? err.message : 'Could not open project file.',
       });
     }
-  };
-
-  const handleUseRow = (partial: Partial<LookupInput>) => {
-    if (typeof partial.span_ft === 'number') setSpanFt(partial.span_ft);
-    if (typeof partial.roof_snow === 'number') {
-      if (partial.roof_snow === projectState.project.heatedSnow) {
-        setSnowType('heated');
-      } else if (partial.roof_snow === projectState.project.unheatedSnow) {
-        setSnowType('unheated');
-      }
-    }
-    setActiveTab('sizing');
   };
 
   const suggestedMark = nextSuggestedMark(projectState.items);
@@ -205,16 +192,6 @@ export function App() {
               <FileDown size={16} />
               Export Preview
             </button>
-            <button
-              type="button"
-              id="tab-browser"
-              className={`tab-btn ${activeTab === 'browser' ? 'active' : ''}`}
-              aria-current={activeTab === 'browser' ? 'page' : undefined}
-              onClick={() => setActiveTab('browser')}
-            >
-              <Table2 size={16} />
-              Table Browser
-            </button>
           </nav>
         </div>
       </header>
@@ -262,8 +239,6 @@ export function App() {
         )}
 
         {activeTab === 'export' && <ExportView state={projectState} />}
-
-        {activeTab === 'browser' && <TableBrowserView onUseRow={handleUseRow} />}
       </main>
 
       <footer className="app-footer">
