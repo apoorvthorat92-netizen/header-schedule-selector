@@ -1,0 +1,112 @@
+import { describe, expect, it } from 'vitest';
+import {
+  calculateEngineeredHeader,
+  getKingStudsR602_7_5,
+  resolveHeader,
+} from './engineered';
+import { HEADER_DATASET } from './lookup';
+
+describe('IRC 2018 Table R602.7.5 king stud parity', () => {
+  it('matches every single row in header_table.csv for both Exposure B and C', () => {
+    for (const row of HEADER_DATASET.rows) {
+      expect(getKingStudsR602_7_5(row.span_ft, 'B')).toBe(row.king_studs_exp_b);
+      expect(getKingStudsR602_7_5(row.span_ft, 'C')).toBe(row.king_studs_exp_c);
+    }
+  });
+});
+
+describe('Engineered NDS-2018 ASD header sizing (80–150 psf)', () => {
+  it('selects HF #2 first for short spans even at high snow load', () => {
+    const res = calculateEngineeredHeader({
+      exposure: 'C',
+      span_ft: 4,
+      roof_trib_ft: 10,
+      floor_trib_ft: 0,
+      roof_snow: 90,
+    });
+
+    expect(res.kind).toBe('ENGINEERED_OK');
+    expect(res.material).toBe('HF #2');
+    expect(res.loads.bendingUtil).toBeLessThanOrEqual(1);
+    expect(res.loads.shearUtil).toBeLessThanOrEqual(1);
+    expect(res.loads.snowDeflUtil).toBeLessThanOrEqual(1);
+    expect(res.loads.totalDeflUtil).toBeLessThanOrEqual(1);
+    expect(res.loads.bearingUtil).toBeLessThanOrEqual(1);
+    expect(res.trimmers).toBeGreaterThanOrEqual(1);
+    expect(res.kingStuds).toBe(1);
+  });
+
+  it('promotes from HF #2 to 2.0E LVL or 2.0E PSL for heavy spans at 120 psf', () => {
+    const res = calculateEngineeredHeader({
+      exposure: 'C',
+      span_ft: 12,
+      roof_trib_ft: 15,
+      floor_trib_ft: 10,
+      roof_snow: 120,
+    });
+
+    expect(res.kind).toBe('ENGINEERED_OK');
+    expect(['2.0E LVL', '2.0E PSL']).toContain(res.material);
+    expect(res.loads.bendingUtil).toBeLessThanOrEqual(1);
+    expect(res.loads.shearUtil).toBeLessThanOrEqual(1);
+    expect(res.loads.totalDeflUtil).toBeLessThanOrEqual(1);
+    expect(res.loads.bearingUtil).toBeLessThanOrEqual(1);
+    expect(res.trimmers).toBeGreaterThanOrEqual(2);
+    expect(res.kingStuds).toBe(3);
+  });
+
+  it('prefers 2-ply headers over 3-ply so insulation fits between plies in a 2x6 wall', () => {
+    // 8 ft span, R15, F0, 100 psf -> (2) 2x12 HF #2 fails, so it should pick (2) 2.0E LVL
+    // rather than jumping to (3) HF #2 or (3) LVL.
+    const res = calculateEngineeredHeader({
+      exposure: 'C',
+      span_ft: 8,
+      roof_trib_ft: 15,
+      floor_trib_ft: 0,
+      roof_snow: 100,
+    });
+
+    expect(res.kind).toBe('ENGINEERED_OK');
+    expect(res.members).toBe(2);
+    expect(res.material).toBe('2.0E LVL');
+  });
+
+  it('handles 150 psf extreme span by returning ENGINEERED_EXCEEDED when PSL maxes out', () => {
+    const res = calculateEngineeredHeader({
+      exposure: 'C',
+      span_ft: 20,
+      roof_trib_ft: 25,
+      floor_trib_ft: 25,
+      roof_snow: 150,
+    });
+
+    expect(res.kind).toBe('ENGINEERED_EXCEEDED');
+    expect(res.selectedMember).toBeNull();
+    expect(res.trimmers).toBeNull();
+    expect(res.kingStuds).toBe(4);
+  });
+
+  it('uses roof_snow <= 70 as exact CSV lookup and > 70 as engineered NDS mode', () => {
+    const csvRes = resolveHeader({
+      exposure: 'C',
+      span_ft: 18,
+      roof_trib_ft: 10,
+      floor_trib_ft: 20,
+      roof_snow: 30,
+    });
+    expect(csvRes.kind).toBe('OK');
+    if (csvRes.kind === 'OK') {
+      expect(csvRes.description).toBe('5 1/4" x 18" 2.0E PSL');
+      expect(csvRes.sourceRow).toBe(1860);
+    }
+
+    const engRes = resolveHeader({
+      exposure: 'C',
+      span_ft: 10,
+      roof_trib_ft: 10,
+      floor_trib_ft: 10,
+      roof_snow: 100,
+    });
+    expect(['ENGINEERED_OK', 'ENGINEERED_EXCEEDED']).toContain(engRes.kind);
+  });
+});
