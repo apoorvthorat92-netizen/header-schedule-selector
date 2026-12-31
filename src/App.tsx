@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Calculator, FileDown, FolderCog, FolderOpen, Save, ShieldCheck } from 'lucide-react';
+import { Calculator, FileDown, FolderCog, FolderOpen, LogOut, Save, ShieldCheck } from 'lucide-react';
 import { CalculatorView } from './components/CalculatorView';
 import { ExportView } from './components/ExportView';
 import { ProjectSetupView } from './components/ProjectSetupView';
@@ -138,6 +138,16 @@ export function App() {
                 <Save size={14} />
                 Save Project
               </button>
+              <a
+                href="/logout"
+                id="btn-sign-out"
+                className="btn btn-secondary btn-sm"
+                style={{ textDecoration: 'none' }}
+                title="Sign out of this workspace"
+              >
+                <LogOut size={14} />
+                Sign Out
+              </a>
             </div>
           </div>
 
