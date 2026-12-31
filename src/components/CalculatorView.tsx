@@ -11,7 +11,6 @@ import {
   Settings2,
   Snowflake,
   Trash2,
-  Upload,
 } from 'lucide-react';
 import {
   DEFAULT_OPENING_HEIGHT_IN,
@@ -28,7 +27,6 @@ import {
   resolveHeader,
 } from '../lib/engineered';
 import { downloadFullReportPdf, downloadScheduleCsv, downloadSchedulePdf } from '../lib/export';
-import { downloadSampleBatchCsv, parseBatchCsv } from '../lib/projectFiles';
 import type { ProjectInfo, ProjectState, ScheduleItem, SnowType } from '../lib/types';
 
 interface CalculatorViewProps {
@@ -41,7 +39,6 @@ interface CalculatorViewProps {
   onChangeSnowType: (type: SnowType) => void;
   onEditSetup: () => void;
   onAddToReport: (entry: Omit<ScheduleItem, 'id'>) => void;
-  onBatchAdd: (entries: ScheduleItem[]) => void;
   onDuplicateItem: (id: string) => void;
   onDeleteItem: (id: string) => void;
   onClearAll: () => void;
@@ -59,7 +56,6 @@ export function CalculatorView({
   onChangeSnowType,
   onEditSetup,
   onAddToReport,
-  onBatchAdd,
   onDuplicateItem,
   onDeleteItem,
   onClearAll,
@@ -72,13 +68,9 @@ export function CalculatorView({
   const [wallHeightFt, setWallHeightFt] = useState<number>(project.defaultWallHeightFt);
   const [openingHeightIn, setOpeningHeightIn] = useState<number>(DEFAULT_OPENING_HEIGHT_IN);
   const [addedToast, setAddedToast] = useState<string | null>(null);
-  const [batchFeedback, setBatchFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(
-    null
-  );
   const [statusFilter, setStatusFilter] = useState<ReportFilter>('ALL');
 
   const spanSelectRef = useRef<HTMLSelectElement>(null);
-  const csvInputRef = useRef<HTMLInputElement>(null);
 
   const exposure = project.defaultExposure;
   const mark = customMark ?? suggestedMark;
@@ -90,12 +82,6 @@ export function CalculatorView({
     const t = window.setTimeout(() => setAddedToast(null), 2600);
     return () => window.clearTimeout(t);
   }, [addedToast]);
-
-  useEffect(() => {
-    if (!batchFeedback) return;
-    const t = window.setTimeout(() => setBatchFeedback(null), 5000);
-    return () => window.clearTimeout(t);
-  }, [batchFeedback]);
 
   const result = resolveHeader({
     exposure,
@@ -136,35 +122,6 @@ export function CalculatorView({
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       handleAdd();
-    }
-  };
-
-  const handleBatchCsvUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    try {
-      const text = await file.text();
-      const { items: imported, skipped } = parseBatchCsv(text, project, items);
-      if (imported.length === 0) {
-        setBatchFeedback({
-          kind: 'err',
-          text: `No headers imported. ${skipped[0] ?? 'Check CSV columns (Mark, Qty, Span, SnowType, Note).'}`,
-        });
-        return;
-      }
-      onBatchAdd(imported);
-      const skipNote =
-        skipped.length > 0 ? ` (${skipped.length} row${skipped.length === 1 ? '' : 's'} skipped)` : '';
-      setBatchFeedback({
-        kind: 'ok',
-        text: `Imported ${imported.length} header${imported.length === 1 ? '' : 's'} from "${file.name}"${skipNote}`,
-      });
-    } catch (err) {
-      setBatchFeedback({
-        kind: 'err',
-        text: err instanceof Error ? err.message : 'Failed to parse batch CSV.',
-      });
     }
   };
 
@@ -493,19 +450,7 @@ export function CalculatorView({
                   </div>
                 </div>
 
-                <div className="metrics-grid">
-                  <div className="metric-box">
-                    <div className="metric-label">Members</div>
-                    <div className="metric-value" id="result-members">
-                      {result.members}
-                    </div>
-                    <div className="metric-sub">
-                      {result.members === 1
-                        ? 'Single member'
-                        : `${result.members} identical members`}
-                    </div>
-                  </div>
-
+                <div className="metrics-grid metrics-grid-2">
                   <div className="metric-box">
                     <div className="metric-label">Trimmers (ea side)</div>
                     <div className="metric-value" id="result-trimmers">
@@ -517,11 +462,10 @@ export function CalculatorView({
                   </div>
 
                   <div className="metric-box">
-                    <div className="metric-label">King Studs (Exp {result.exposure})</div>
+                    <div className="metric-label">King Studs (ea side)</div>
                     <div className="metric-value" id="result-kings">
                       {result.kingStuds}
                     </div>
-                    <div className="metric-sub">Exterior, IRC R602.7.5</div>
                   </div>
                 </div>
               </>
@@ -579,20 +523,7 @@ export function CalculatorView({
                   </div>
                 </div>
 
-                <div className="metrics-grid">
-                  <div className="metric-box">
-                    <div className="metric-label">Members</div>
-                    <div className="metric-value" id="result-members">
-                      {result.members}
-                    </div>
-                    <div className="metric-sub">
-                      {result.material}
-                      {result.selectedMember
-                        ? ` · ${(5.5 - result.selectedMember.plies * result.selectedMember.widthIn).toFixed(2).replace(/\.00$/, '')}" cavity`
-                        : ''}
-                    </div>
-                  </div>
-
+                <div className="metrics-grid metrics-grid-2">
                   <div className="metric-box">
                     <div className="metric-label">Trimmers (ea side)</div>
                     <div className="metric-value" id="result-trimmers">
@@ -609,15 +540,13 @@ export function CalculatorView({
                   </div>
 
                   <div className="metric-box">
-                    <div className="metric-label">Min King Studs (Exp {result.exposure})</div>
+                    <div className="metric-label">King Studs (ea side)</div>
                     <div className="metric-value" id="result-kings">
                       {result.kingStuds}
                     </div>
-                    <div className="metric-sub">
-                      {result.exposureDWarning
-                        ? 'Ref (Exp C min) — PE req’d'
-                        : 'IRC 2018 Table R602.7.5'}
-                    </div>
+                    {result.exposureDWarning && (
+                      <div className="metric-sub">Ref (Exp C min) — PE req’d</div>
+                    )}
                   </div>
                 </div>
 
@@ -725,18 +654,6 @@ export function CalculatorView({
               </div>
             )}
 
-            <div className="input-summary-strip" aria-label="Applied lookup key">
-              <span>Mark: {mark}</span>
-              <span>Span: {spanFt} ft</span>
-              <span>RO: {formatFeetInches(openingHeightIn)}</span>
-              <span>
-                {snowType === 'heated' ? 'Heated' : 'Unheated'}: {activeSnow} psf
-              </span>
-              <span>Exp: {exposure}</span>
-              <span>R:{roofTribFt} / F:{floorTribFt} ft</span>
-              <span>Wall: {wallHeightFt} ft</span>
-            </div>
-
             <div className="result-actions">
               <button
                 type="button"
@@ -772,31 +689,6 @@ export function CalculatorView({
           </div>
 
           <div className="export-toolbar">
-            <input
-              ref={csvInputRef}
-              type="file"
-              accept=".csv,text/csv"
-              style={{ display: 'none' }}
-              onChange={handleBatchCsvUpload}
-            />
-            <button
-              type="button"
-              id="btn-import-batch-csv"
-              className="btn btn-secondary"
-              onClick={() => csvInputRef.current?.click()}
-              title="Import multiple openings from a CSV"
-            >
-              <Upload size={15} />
-              Import Batch CSV
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={downloadSampleBatchCsv}
-              title="Download a sample CSV template"
-            >
-              Template
-            </button>
             <button
               type="button"
               id="btn-download-full-pdf"
@@ -839,22 +731,6 @@ export function CalculatorView({
             )}
           </div>
         </div>
-
-        {batchFeedback && (
-          <div
-            role="status"
-            style={{
-              padding: '9px 18px',
-              fontSize: '0.84rem',
-              fontWeight: 600,
-              borderBottom: '1px solid var(--border)',
-              background: batchFeedback.kind === 'ok' ? 'var(--ok-bg)' : 'var(--danger-bg)',
-              color: batchFeedback.kind === 'ok' ? 'var(--ok)' : 'var(--danger)',
-            }}
-          >
-            {batchFeedback.text}
-          </div>
-        )}
 
         {items.length > 0 && (
           <div className="status-filter-bar" role="group" aria-label="Filter report by status">

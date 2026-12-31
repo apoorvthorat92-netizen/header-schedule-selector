@@ -48,14 +48,6 @@ export function App() {
     }));
   };
 
-  const handleBatchAdd = (entries: ScheduleItem[]) => {
-    if (entries.length === 0) return;
-    setProjectState((prev) => ({
-      ...prev,
-      items: [...prev.items, ...entries],
-    }));
-  };
-
   const handleDuplicateItem = (id: string) => {
     setProjectState((prev) => {
       const idx = prev.items.findIndex((i) => i.id === id);
@@ -263,7 +255,6 @@ export function App() {
             onChangeSnowType={setSnowType}
             onEditSetup={() => setActiveTab('setup')}
             onAddToReport={handleAddToReport}
-            onBatchAdd={handleBatchAdd}
             onDuplicateItem={handleDuplicateItem}
             onDeleteItem={handleDeleteItem}
             onClearAll={handleClearAll}

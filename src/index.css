@@ -456,6 +456,10 @@ textarea {
   gap: 12px;
 }
 
+.metrics-grid.metrics-grid-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .metric-box {
   background: var(--surface-subtle);
   border: 1px solid var(--border);
@@ -1181,12 +1185,13 @@ textarea {
 @media print {
   @page {
     size: letter landscape;
-    margin: 0.45in;
+    margin: 0;
   }
 
   body {
     background: #ffffff;
     font-size: 11px;
+    margin: 0;
   }
 
   .no-print,
@@ -1205,7 +1210,7 @@ textarea {
   .print-sheet {
     border: none;
     box-shadow: none;
-    padding: 0;
+    padding: 0.45in;
     border-radius: 0;
   }
 

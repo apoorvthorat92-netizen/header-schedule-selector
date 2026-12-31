@@ -1,13 +1,7 @@
-import { FileDown, FileSpreadsheet, Printer } from 'lucide-react';
+import { FileDown, Printer } from 'lucide-react';
 import { DESIGN_CRITERIA } from '../lib/constants';
-import {
-  downloadFullReportPdf,
-  downloadScheduleCsv,
-  downloadSchedulePdf,
-  formatExportDate,
-} from '../lib/export';
+import { downloadFullReportPdf, formatExportDate } from '../lib/export';
 import { resolveHeader } from '../lib/engineered';
-import { HEADER_DATASET } from '../lib/lookup';
 import type { ProjectState } from '../lib/types';
 
 interface ExportViewProps {
@@ -29,8 +23,7 @@ export function ExportView({ state }: ExportViewProps) {
             <p className="field-hint">
               Full PDF Report generates <strong>1 calculation sheet page per header</strong> (
               {state.items.length} header{state.items.length === 1 ? '' : 's'} ={' '}
-              {state.items.length} page{state.items.length === 1 ? '' : 's'}). Data version:{' '}
-              <code>{HEADER_DATASET.meta.version}</code>.
+              {state.items.length} page{state.items.length === 1 ? '' : 's'}).
             </p>
           </div>
 
@@ -43,21 +36,6 @@ export function ExportView({ state }: ExportViewProps) {
             >
               <FileDown size={16} />
               Full PDF Report ({state.items.length} {state.items.length === 1 ? 'Page' : 'Pages'})
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => downloadSchedulePdf(state)}
-            >
-              Summary Table PDF
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => downloadScheduleCsv(state)}
-            >
-              <FileSpreadsheet size={16} />
-              Download CSV
             </button>
             <button
               type="button"
@@ -75,13 +53,9 @@ export function ExportView({ state }: ExportViewProps) {
         <header className="sheet-header">
           <div>
             <h2 className="sheet-title">HEADER SCHEDULE</h2>
-            <p className="field-hint">
-              US Single-Family, Timber Framed (Colorado) · Table Lookup Only (No Structural Formulas)
-            </p>
           </div>
           <div style={{ textAlign: 'right', fontFamily: 'var(--font-mono)', fontSize: '0.8rem' }}>
             <div>Date: {exportDate}</div>
-            <div>Data Version: {HEADER_DATASET.meta.version}</div>
           </div>
         </header>
 
@@ -126,13 +100,12 @@ export function ExportView({ state }: ExportViewProps) {
                 <th className="center-cell">Members</th>
                 <th className="center-cell">Trimmers</th>
                 <th className="center-cell">King Studs</th>
-                <th className="center-cell">Source Row</th>
               </tr>
             </thead>
             <tbody>
               {!hasItems ? (
                 <tr>
-                  <td colSpan={12} style={{ textAlign: 'center', color: 'var(--ink-muted)', padding: '24px' }}>
+                  <td colSpan={11} style={{ textAlign: 'center', color: 'var(--ink-muted)', padding: '24px' }}>
                     No openings in schedule yet. Add openings from the Calculator or Schedule tab.
                   </td>
                 </tr>
@@ -191,34 +164,12 @@ export function ExportView({ state }: ExportViewProps) {
                             ? `${res.kingStuds} (ref)`
                             : '—'}
                       </td>
-                      <td className="center-cell mono-cell">
-                        {res.kind === 'OK' || res.kind === 'ENGINEERING_REQUIRED'
-                          ? res.sourceRow
-                          : res.kind === 'ENGINEERED_OK' || res.kind === 'ENGINEERED_EXCEEDED'
-                            ? 'NDS'
-                            : '—'}
-                      </td>
                     </tr>
                   );
                 })
               )}
             </tbody>
           </table>
-        </div>
-
-        <div className="signature-grid">
-          <div className="sig-row">
-            <span>Designed by:</span>
-            <span className="sig-line" />
-            <span>Date:</span>
-            <span className="sig-date" />
-          </div>
-          <div className="sig-row">
-            <span>Checked by:</span>
-            <span className="sig-line" />
-            <span>Date:</span>
-            <span className="sig-date" />
-          </div>
         </div>
       </article>
     </div>
