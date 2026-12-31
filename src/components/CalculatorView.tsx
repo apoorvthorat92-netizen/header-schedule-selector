@@ -15,7 +15,6 @@ import {
 } from 'lucide-react';
 import {
   DEFAULT_OPENING_HEIGHT_IN,
-  EXPOSURE_OPTIONS,
   FLOOR_TRIB_OPTIONS,
   OPENING_HEIGHT_OPTIONS,
   ROOF_TRIB_OPTIONS,
@@ -30,7 +29,7 @@ import {
 } from '../lib/engineered';
 import { downloadFullReportPdf, downloadScheduleCsv, downloadSchedulePdf } from '../lib/export';
 import { downloadSampleBatchCsv, parseBatchCsv } from '../lib/projectFiles';
-import type { ProjectInfo, ProjectState, ScheduleItem, SnowType, WindExposure } from '../lib/types';
+import type { ProjectInfo, ProjectState, ScheduleItem, SnowType } from '../lib/types';
 
 interface CalculatorViewProps {
   project: ProjectInfo;
@@ -68,7 +67,6 @@ export function CalculatorView({
   const [customMark, setCustomMark] = useState<string | null>(null);
   const [qty, setQty] = useState(1);
   const [note, setNote] = useState('');
-  const [exposure, setExposure] = useState<WindExposure>(project.defaultExposure);
   const [roofTribFt, setRoofTribFt] = useState<number>(project.defaultRoofTrib);
   const [floorTribFt, setFloorTribFt] = useState<number>(project.defaultFloorTrib);
   const [wallHeightFt, setWallHeightFt] = useState<number>(project.defaultWallHeightFt);
@@ -82,6 +80,7 @@ export function CalculatorView({
   const spanSelectRef = useRef<HTMLSelectElement>(null);
   const csvInputRef = useRef<HTMLInputElement>(null);
 
+  const exposure = project.defaultExposure;
   const mark = customMark ?? suggestedMark;
   const activeSnow = snowType === 'heated' ? project.heatedSnow : project.unheatedSnow;
   const trimmerCutLengthIn = computeTrimmerCutLengthIn(openingHeightIn);
@@ -367,10 +366,10 @@ export function CalculatorView({
             </div>
 
             {/* Per-header tributaries directly visible on Step 2 */}
-            <div className="modal-grid">
+            <div className="setup-grid-3">
               <div className="field-group">
                 <label htmlFor="calc-roof-trib" className="field-label">
-                  Roof Tributary (ft)
+                  Roof Trib (ft)
                 </label>
                 <select
                   id="calc-roof-trib"
@@ -388,7 +387,7 @@ export function CalculatorView({
 
               <div className="field-group">
                 <label htmlFor="calc-floor-trib" className="field-label">
-                  Floor Tributary (ft)
+                  Floor Trib (ft)
                 </label>
                 <select
                   id="calc-floor-trib"
@@ -406,7 +405,7 @@ export function CalculatorView({
 
               <div className="field-group">
                 <label htmlFor="calc-wall-height" className="field-label">
-                  Wall Ht Above ({WALL_DEAD_PSF} psf)
+                  Wall Ht ({WALL_DEAD_PSF} psf)
                 </label>
                 <select
                   id="calc-wall-height"
@@ -416,26 +415,7 @@ export function CalculatorView({
                 >
                   {WALL_HEIGHT_OPTIONS.map((v) => (
                     <option key={v} value={v}>
-                      {v === 0 ? '0 ft' : `${v} ft (+${v * WALL_DEAD_PSF} plf)`}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="field-group">
-                <label htmlFor="calc-exposure" className="field-label">
-                  Wind Exposure
-                </label>
-                <select
-                  id="calc-exposure"
-                  className="select-input mono"
-                  value={exposure}
-                  onChange={(e) => setExposure(e.target.value as WindExposure)}
-                >
-                  {EXPOSURE_OPTIONS.map((v) => (
-                    <option key={v} value={v}>
-                      Exp {v}
-                      {v === 'D' ? ' (PE req’d)' : ''}
+                      {v === 0 ? '0 ft' : `${v} ft`}
                     </option>
                   ))}
                 </select>
@@ -532,7 +512,7 @@ export function CalculatorView({
                       {result.trimmers}
                     </div>
                     <div className="metric-sub" id="result-trimmer-length">
-                      Cut: {formatFeetInches(trimmerCutLengthIn)} ({trimmerCutLengthIn}&quot;)
+                      Cut: {formatFeetInches(trimmerCutLengthIn)}
                     </div>
                   </div>
 
@@ -619,7 +599,7 @@ export function CalculatorView({
                       {result.trimmers}
                     </div>
                     <div className="metric-sub" id="result-trimmer-length">
-                      Cut: {formatFeetInches(result.loads.trimmerCutLengthIn)} ({result.loads.trimmerCutLengthIn}&quot;)
+                      Cut: {formatFeetInches(result.loads.trimmerCutLengthIn)}
                     </div>
                     <div className="metric-sub">
                       Gov: {result.loads.trimmerGoverningMode === 'buckling'

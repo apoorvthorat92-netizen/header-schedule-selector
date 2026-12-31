@@ -266,6 +266,26 @@ export function downloadFullReportPdf(state: ProjectState): void {
 
     const isEngineered = res.kind === 'ENGINEERED_OK' || res.kind === 'ENGINEERED_EXCEEDED';
 
+    // Helper for strict wrapped text inside a given maxWidth
+    const writeWrapped = (
+      text: string,
+      x: number,
+      y: number,
+      maxWidth: number,
+      lineHeight: number
+    ): number => {
+      const lines = doc.splitTextToSize(text, maxWidth) as string[];
+      lines.forEach((line, idx) => {
+        doc.text(line, x, y + idx * lineHeight);
+      });
+      return y + lines.length * lineHeight;
+    };
+
+    const getLastTableY = (fallback: number): number => {
+      const maybe = doc as unknown as { lastAutoTable?: { finalY: number } };
+      return maybe.lastAutoTable?.finalY ?? fallback;
+    };
+
     // Outer drafting border
     doc.setDrawColor(185, 178, 164);
     doc.setLineWidth(1);
@@ -273,69 +293,70 @@ export function downloadFullReportPdf(state: ProjectState): void {
 
     // Top title block
     doc.setFillColor(30, 77, 107);
-    doc.rect(margin, 44, contentWidth, 48, 'F');
+    doc.rect(margin, 42, contentWidth, 46, 'F');
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(14);
+    doc.setFontSize(13);
     doc.setTextColor(255, 255, 255);
-    doc.text('HEADER DESIGN CALCULATION SHEET', margin + 14, 66);
+    doc.text('HEADER DESIGN CALCULATION SHEET', margin + 12, 62);
 
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8.2);
+    doc.setFontSize(7.8);
     doc.setTextColor(220, 232, 240);
     doc.text(
       isEngineered
-        ? 'US Single-Family, Timber Framed (CO)  •  NDS-2018 ASD Preliminary Sizing (80–150 psf)'
-        : 'US Single-Family, Timber Framed (CO)  •  Exact Table Lookup (header_table.csv)',
-      margin + 14,
-      81
+        ? 'US Single-Family, Timber Framed (CO) - NDS-2018 ASD Preliminary Sizing'
+        : 'US Single-Family, Timber Framed (CO) - Exact Table Lookup (header_table.csv)',
+      margin + 12,
+      77
     );
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(11);
+    doc.setFontSize(10.5);
     doc.setTextColor(255, 255, 255);
-    doc.text(`SHEET ${pageNum} OF ${totalPages}`, pageWidth - margin - 14, 65, { align: 'right' });
+    doc.text(`SHEET ${pageNum} OF ${totalPages}`, pageWidth - margin - 12, 62, { align: 'right' });
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
     doc.setTextColor(220, 232, 240);
-    doc.text(`MARK: ${item.mark}`, pageWidth - margin - 14, 80, { align: 'right' });
+    doc.text(`MARK: ${item.mark}`, pageWidth - margin - 12, 77, { align: 'right' });
 
     // Project metadata grid
     autoTable(doc, {
-      startY: 106,
+      startY: 100,
       margin: { left: margin, right: margin },
       theme: 'grid',
       styles: {
-        fontSize: 9,
-        cellPadding: 6,
+        fontSize: 8.6,
+        cellPadding: 5,
         lineColor: [212, 208, 198],
         lineWidth: 0.7,
         textColor: [24, 33, 43],
+        overflow: 'linebreak',
       },
       body: [
         [
-          { content: `Project Number:\n${state.project.projectNumber || '—'}`, styles: { fontStyle: 'bold' } },
-          { content: `Project Name:\n${state.project.name || '—'}`, styles: { fontStyle: 'bold' } },
+          { content: `Project Number:\n${state.project.projectNumber || '-'}`, styles: { fontStyle: 'bold' } },
+          { content: `Project Name:\n${state.project.name || '-'}`, styles: { fontStyle: 'bold' } },
           { content: `Date:\n${dateStr}` },
         ],
         [
-          { content: `Designer:\n${state.project.designer || '—'}` },
-          { content: `Address:\n${state.project.address || '—'}` },
+          { content: `Designer:\n${state.project.designer || '-'}` },
+          { content: `Address:\n${state.project.address || '-'}` },
           { content: `Data Version:\n${HEADER_DATASET.meta.version}` },
         ],
       ],
       columnStyles: {
-        0: { cellWidth: contentWidth * 0.28 },
-        1: { cellWidth: contentWidth * 0.48 },
+        0: { cellWidth: contentWidth * 0.27 },
+        1: { cellWidth: contentWidth * 0.49 },
         2: { cellWidth: contentWidth * 0.24 },
       },
     });
 
     // Section 1: Header Input Parameters
-    const inputsTitleY = 196;
+    const inputsTitleY = getLastTableY(165) + 18;
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9.5);
+    doc.setFontSize(9.2);
     doc.setTextColor(30, 77, 107);
     doc.text('1. HEADER INPUT PARAMETERS', margin, inputsTitleY);
 
@@ -347,36 +368,41 @@ export function downloadFullReportPdf(state: ProjectState): void {
           : 'Custom Snow Load';
 
     autoTable(doc, {
-      startY: inputsTitleY + 7,
+      startY: inputsTitleY + 6,
       margin: { left: margin, right: margin },
       theme: 'grid',
       head: [['Parameter', 'Value', 'Source / Basis']],
       headStyles: {
         fillColor: [241, 238, 231],
         textColor: [24, 33, 43],
-        fontSize: 8.3,
+        fontSize: 8,
         fontStyle: 'bold',
       },
       styles: {
-        fontSize: 8.8,
-        cellPadding: 5.5,
+        fontSize: 8.4,
+        cellPadding: 4.5,
         lineColor: [212, 208, 198],
         lineWidth: 0.7,
         textColor: [24, 33, 43],
+        overflow: 'linebreak',
       },
       body: [
-        ['Header Mark / Quantity', `${item.mark}  (Qty: ${item.qty})`, 'Entered per header'],
+        ['Header Mark / Quantity', `${item.mark} (Qty: ${item.qty})`, 'Entered per header'],
         ['Header Span', `${item.span_ft} ft`, 'Entered per header'],
         [
           'Opening Height / Trimmer Cut',
-          `RO ${formatFeetInches(item.opening_height_in ?? DEFAULT_OPENING_HEIGHT_IN)}  →  Cut ${formatFeetInches(computeTrimmerCutLengthIn(item.opening_height_in ?? DEFAULT_OPENING_HEIGHT_IN))}`,
-          'RO − 1.5" bottom plate',
+          `RO ${formatFeetInches(item.opening_height_in ?? DEFAULT_OPENING_HEIGHT_IN)} -> Cut ${formatFeetInches(computeTrimmerCutLengthIn(item.opening_height_in ?? DEFAULT_OPENING_HEIGHT_IN))}`,
+          'RO - 1.5" bottom plate',
         ],
         ['Roof Snow Condition', snowTypeLabel, 'Selected per header'],
         ['Applied Roof Snow Load (S)', `${item.roof_snow} psf`, isEngineered ? 'NDS-2018 ASD mode' : 'header_table.csv'],
         ['Roof Live Load (Lr)', '20 psf (non-concurrent with S)', 'ASCE 7 ASD 2.4.1'],
-        ['Wind Exposure Category', `Exposure ${item.exposure}${item.exposure === 'D' ? ' (PE req’d)' : ''}`, 'IRC 2018 Table R602.7.5'],
-        ['Roof / Floor Tributary', `${item.roof_trib_ft} ft / ${item.floor_trib_ft} ft`, 'Lookup / line load width'],
+        [
+          'Wind Exposure Category',
+          `Exposure ${item.exposure}${item.exposure === 'D' ? ' (PE req)' : ''}`,
+          'IRC 2018 Table R602.7.5',
+        ],
+        ['Roof / Floor Tributary', `${item.roof_trib_ft} ft / ${item.floor_trib_ft} ft`, 'Entered per header'],
         [
           'Ext. Wall Height on Header',
           `${item.wall_height_ft ?? 0} ft${(item.wall_height_ft ?? 0) > 0 ? ` (+${(item.wall_height_ft ?? 0) * 15} plf dead)` : ''}`,
@@ -384,16 +410,16 @@ export function downloadFullReportPdf(state: ProjectState): void {
         ],
       ],
       columnStyles: {
-        0: { cellWidth: contentWidth * 0.36, fontStyle: 'bold' },
-        1: { cellWidth: contentWidth * 0.34 },
-        2: { cellWidth: contentWidth * 0.3, textColor: [90, 100, 114] },
+        0: { cellWidth: contentWidth * 0.34, fontStyle: 'bold' },
+        1: { cellWidth: contentWidth * 0.38 },
+        2: { cellWidth: contentWidth * 0.28, textColor: [90, 100, 114] },
       },
     });
 
     // Section 2: Design Result
-    const resultBoxY = 398;
+    const resultBoxY = getLastTableY(390) + 18;
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9.5);
+    doc.setFontSize(9.2);
     doc.setTextColor(30, 77, 107);
     doc.text(
       isEngineered
@@ -403,246 +429,255 @@ export function downloadFullReportPdf(state: ProjectState): void {
       resultBoxY
     );
 
-    const boxTop = resultBoxY + 9;
-    const boxHeight = isEngineered ? 168 : 148;
+    const boxTop = resultBoxY + 7;
+    const innerPad = 14;
+    const innerWidth = contentWidth - innerPad * 2;
+    const boxHeight = isEngineered ? 174 : 138;
 
     if (res.kind === 'OK' || res.kind === 'ENGINEERED_OK') {
       const isEngOk = res.kind === 'ENGINEERED_OK';
       doc.setFillColor(isEngOk ? 243 : 248, isEngOk ? 248 : 250, isEngOk ? 252 : 248);
       doc.setDrawColor(isEngOk ? 183 : 187, isEngOk ? 213 : 247, isEngOk ? 232 : 208);
-      doc.setLineWidth(1.4);
-      doc.roundedRect(margin, boxTop, contentWidth, boxHeight, 6, 6, 'FD');
+      doc.setLineWidth(1.2);
+      doc.roundedRect(margin, boxTop, contentWidth, boxHeight, 5, 5, 'FD');
 
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(8.2);
+      doc.setFontSize(8);
       if (isEngOk) {
         doc.setTextColor(30, 77, 107);
-        doc.text(
-          `STATUS: ENGINEERED NDS (${res.material}) — PE REVIEW REQUIRED`,
-          margin + 16,
-          boxTop + 21
-        );
+        doc.text(`ENGINEERED NDS (${res.material}) - PE REVIEW REQUIRED`, margin + innerPad, boxTop + 19);
       } else {
         doc.setTextColor(20, 83, 45);
-        doc.text('STATUS: SCHEDULE MATCH (OK)', margin + 16, boxTop + 21);
+        doc.text('STATUS: SCHEDULE MATCH (OK)', margin + innerPad, boxTop + 19);
       }
 
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8);
+      doc.setFontSize(7.5);
       doc.setTextColor(71, 85, 105);
       doc.text(
-        res.kind === 'OK'
-          ? `Excel source_row: ${res.sourceRow}`
-          : 'Order: HF #2 → 2.0E LVL → 2.0E PSL',
-        pageWidth - margin - 16,
-        boxTop + 21,
+        res.kind === 'OK' ? `Excel source_row: ${res.sourceRow}` : '2-ply preferred for insulation',
+        pageWidth - margin - innerPad,
+        boxTop + 19,
         { align: 'right' }
       );
 
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(7.6);
+      doc.setFontSize(7.2);
       doc.setTextColor(100, 116, 139);
       doc.text(
         isEngOk ? 'SELECTED HEADER MEMBER' : 'REQUIRED HEADER (AS WRITTEN IN SCHEDULE)',
-        margin + 16,
-        boxTop + 42
+        margin + innerPad,
+        boxTop + 37
       );
 
       doc.setFont('courier', 'bold');
-      doc.setFontSize(20);
+      doc.setFontSize(17);
       doc.setTextColor(23, 33, 43);
-      doc.text(res.description, margin + 16, boxTop + 67);
+      doc.text(res.description, margin + innerPad, boxTop + 59);
 
-      const gap = 12;
-      const mWidth = (contentWidth - 32 - gap * 2) / 3;
-      const mY = boxTop + 82;
+      const gap = 10;
+      const mWidth = (innerWidth - gap * 2) / 3;
+      const mY = boxTop + 72;
       const mH = 44;
 
       const metrics = [
         {
           label: 'MEMBERS',
           value: String(res.members),
-          sub: isEngOk ? res.material : res.members === 1 ? 'Single member' : `${res.members} identical`,
+          sub: isEngOk ? (res.material ?? '') : res.members === 1 ? 'Single' : `${res.members} identical`,
         },
         {
-          label: 'MIN TRIMMERS',
+          label: 'MIN TRIMMERS (EA)',
           value: String(res.trimmers),
-          sub: isEngOk ? `${res.loads.bearingLengthIn.toFixed(1)}" brg` : 'Each side',
+          sub: isEngOk
+            ? `Cut ${formatFeetInches(res.loads.trimmerCutLengthIn)}`
+            : `Cut ${formatFeetInches(computeTrimmerCutLengthIn(item.opening_height_in ?? DEFAULT_OPENING_HEIGHT_IN))}`,
         },
         {
           label: `KING STUDS (EXP ${res.exposure})`,
           value: String(res.kingStuds),
-          sub: 'IRC R602.7.5',
+          sub: isEngOk && res.exposureDWarning ? 'Exp C min ref' : 'IRC R602.7.5',
         },
       ];
 
       metrics.forEach((m, i) => {
-        const x = margin + 16 + i * (mWidth + gap);
+        const x = margin + innerPad + i * (mWidth + gap);
         doc.setFillColor(255, 255, 255);
         doc.setDrawColor(216, 211, 200);
         doc.setLineWidth(0.7);
         doc.roundedRect(x, mY, mWidth, mH, 4, 4, 'FD');
 
         doc.setFont('helvetica', 'bold');
-        doc.setFontSize(6.6);
+        doc.setFontSize(6.4);
         doc.setTextColor(100, 116, 139);
-        doc.text(m.label, x + 9, mY + 12);
+        doc.text(m.label, x + 8, mY + 12);
 
         doc.setFont('courier', 'bold');
         doc.setFontSize(14);
         doc.setTextColor(23, 33, 43);
-        doc.text(m.value, x + 9, mY + 30);
+        doc.text(m.value, x + 8, mY + 31);
 
         doc.setFont('helvetica', 'normal');
-        doc.setFontSize(6.6);
+        doc.setFontSize(6.4);
         doc.setTextColor(100, 116, 139);
-        doc.text(m.sub ?? '', x + mWidth - 8, mY + 29, { align: 'right' });
+        doc.text(m.sub, x + mWidth - 7, mY + 30, { align: 'right' });
       });
 
       if (isEngOk) {
         doc.setFont('courier', 'normal');
-        doc.setFontSize(7.2);
+        doc.setFontSize(7.1);
         doc.setTextColor(45, 55, 68);
-        doc.text(
-          `B/V Combo: ${res.loads.governingComboLabel} (CD=${res.loads.governingCd})  |  R=${Math.round(res.loads.reactionLbs)} lb (${res.loads.reactionComboLabel})  |  Trimmer Cut: ${formatFeetInches(res.loads.trimmerCutLengthIn)} (${res.loads.trimmerGoverningMode})`,
-          margin + 16,
-          boxTop + 143
-        );
-        doc.text(
-          `Util -> B:${(res.loads.bendingUtil * 100).toFixed(0)}%  V:${(res.loads.shearUtil * 100).toFixed(0)}%  SnowDefl:${(res.loads.snowDeflUtil * 100).toFixed(0)}%  TotDefl:${(res.loads.totalDeflUtil * 100).toFixed(0)}%  Brg:${(res.loads.bearingUtil * 100).toFixed(0)}%  Buckle(Cp=${res.loads.trimmerCp.toFixed(2)}):${(res.loads.trimmerBucklingUtil * 100).toFixed(0)}%`,
-          margin + 16,
-          boxTop + 157
-        );
+        const line1 = `B/V Combo: ${res.loads.governingComboLabel} (CD=${res.loads.governingCd}) | R=${Math.round(res.loads.reactionLbs).toLocaleString()} lb (${res.loads.reactionComboLabel})`;
+        const line2 = `Trimmer Gov: ${res.loads.trimmerGoverningMode} | Bearing: ${(res.loads.bearingUtil * 100).toFixed(0)}% (405 psi) | Buckle (Cp=${res.loads.trimmerCp.toFixed(2)}): ${(res.loads.trimmerBucklingUtil * 100).toFixed(0)}%`;
+        const line3 = `Header Util: Bending ${(res.loads.bendingUtil * 100).toFixed(0)}% | Shear ${(res.loads.shearUtil * 100).toFixed(0)}% | Snow Defl ${(res.loads.snowDeflUtil * 100).toFixed(0)}% | Total Defl ${(res.loads.totalDeflUtil * 100).toFixed(0)}%`;
+        let uy = boxTop + 131;
+        uy = writeWrapped(line1, margin + innerPad, uy, innerWidth, 11);
+        uy = writeWrapped(line2, margin + innerPad, uy + 2, innerWidth, 11);
+        writeWrapped(line3, margin + innerPad, uy + 2, innerWidth, 11);
       }
     } else if (res.kind === 'ENGINEERING_REQUIRED' || res.kind === 'ENGINEERED_EXCEEDED') {
       doc.setFillColor(254, 243, 242);
       doc.setDrawColor(254, 205, 202);
-      doc.setLineWidth(1.4);
-      doc.roundedRect(margin, boxTop, contentWidth, boxHeight, 6, 6, 'FD');
+      doc.setLineWidth(1.2);
+      doc.roundedRect(margin, boxTop, contentWidth, boxHeight, 5, 5, 'FD');
 
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(9);
+      doc.setFontSize(8.5);
       doc.setTextColor(180, 35, 24);
       doc.text(
         res.kind === 'ENGINEERED_EXCEEDED'
-          ? 'STATUS: EXCEEDS CATALOG — CUSTOM PE DESIGN REQUIRED'
+          ? 'STATUS: EXCEEDS CATALOG - CUSTOM PE DESIGN REQUIRED'
           : 'STATUS: ENGINEERING REQUIRED',
-        margin + 16,
-        boxTop + 24
+        margin + innerPad,
+        boxTop + 22
       );
 
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(13.5);
+      doc.setFontSize(12);
       doc.setTextColor(180, 35, 24);
-      doc.text(
+      writeWrapped(
         res.kind === 'ENGINEERED_EXCEEDED'
-          ? 'Exceeds HF #2, 2.0E LVL & 2.0E PSL'
+          ? 'Exceeds HF #2, 2.0E LVL & 2.0E PSL catalog'
           : 'Engineering required: no prescriptive header for this case',
-        margin + 16,
-        boxTop + 56
+        margin + innerPad,
+        boxTop + 48,
+        innerWidth,
+        15
       );
 
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8.8);
+      doc.setFontSize(8.5);
       doc.setTextColor(71, 85, 105);
-      doc.text(
+      writeWrapped(
         res.kind === 'ENGINEERED_EXCEEDED'
-          ? `Governing End Reaction: ${Math.round(res.loads.reactionLbs).toLocaleString()} lb (${res.loads.governingComboLabel})`
-          : 'Header Size: —      Members: —      Trimmer Studs: —',
-        margin + 16,
-        boxTop + 88
+          ? `Governing End Reaction: ${Math.round(res.loads.reactionLbs).toLocaleString()} lb (${res.loads.reactionComboLabel})`
+          : 'Header Size: -      Members: -      Trimmer Studs: -',
+        margin + innerPad,
+        boxTop + 78,
+        innerWidth,
+        12
       );
-      doc.text(
+      writeWrapped(
         `Exterior King Studs (Exposure ${res.exposure}): ${res.kingStuds} (reference only, IRC R602.7.5)`,
-        margin + 16,
-        boxTop + 108
+        margin + innerPad,
+        boxTop + 98,
+        innerWidth,
+        12
       );
-      doc.setFontSize(8);
-      doc.text(
+      doc.setFontSize(7.8);
+      writeWrapped(
         'Submit this opening to a licensed structural engineer for project-specific design.',
-        margin + 16,
-        boxTop + 132
+        margin + innerPad,
+        boxTop + 120,
+        innerWidth,
+        11
       );
     } else {
       doc.setFillColor(255, 251, 235);
       doc.setDrawColor(253, 230, 138);
-      doc.setLineWidth(1.4);
-      doc.roundedRect(margin, boxTop, contentWidth, boxHeight, 6, 6, 'FD');
+      doc.setLineWidth(1.2);
+      doc.roundedRect(margin, boxTop, contentWidth, boxHeight, 5, 5, 'FD');
 
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(10);
+      doc.setFontSize(9.5);
       doc.setTextColor(146, 64, 14);
-      doc.text('STATUS: NOT IN SCHEDULE', margin + 16, boxTop + 28);
-      doc.setFontSize(15);
-      doc.text('Combination not in schedule', margin + 16, boxTop + 64);
+      doc.text('STATUS: NOT IN SCHEDULE', margin + innerPad, boxTop + 26);
+      doc.setFontSize(14);
+      doc.text('Combination not in schedule', margin + innerPad, boxTop + 60);
     }
 
-    // Section 3: Design Criteria
-    const critY = boxTop + boxHeight + 24;
+    // Section 3: Design Criteria (wrapped strictly inside contentWidth)
+    const critY = boxTop + boxHeight + 20;
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9.5);
+    doc.setFontSize(9.2);
     doc.setTextColor(30, 77, 107);
     doc.text('3. DESIGN CRITERIA & NOTES', margin, critY);
 
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8.2);
+    doc.setFontSize(7.8);
     doc.setTextColor(45, 55, 68);
-    let cy = critY + 14;
-    for (const c of DESIGN_CRITERIA) {
-      doc.text(`• ${c}`, margin + 6, cy);
-      cy += 11.5;
-    }
-    doc.text(
-      '• Roof live load Lr = 20 psf checked non-concurrent with snow load S per ASCE 7 ASD 2.4.1.',
-      margin + 6,
-      cy
-    );
-    cy += 11.5;
+    let cy = critY + 13;
+    const critMaxY = pageHeight - 108;
 
+    const noteLines: string[] = [
+      ...DESIGN_CRITERIA.map((c) => `- ${c}`),
+      '- Roof live load Lr = 20 psf checked non-concurrent with snow load S (ASCE 7 ASD 2.4.1).',
+    ];
     if (isEngineered) {
-      doc.setFont('helvetica', 'bold');
-      doc.setTextColor(30, 77, 107);
-      doc.text(
-        '• Preliminary Engineered NDS sizing requires verification of actual brand ICC-ES values and PE stamp.',
-        margin + 6,
-        cy
+      noteLines.push(
+        '- Preliminary NDS sizing: verify manufacturer ICC-ES values and obtain licensed PE stamp.'
       );
-      doc.setTextColor(45, 55, 68);
-      cy += 11.5;
     }
-
+    if (res.kind === 'ENGINEERED_OK' && res.exposureDWarning) {
+      noteLines.push(
+        '- WARNING: Exposure D is not in prescriptive IRC Table R602.7.5; PE wind check required.'
+      );
+    }
+    if (res.kind === 'ENGINEERED_OK' && res.loads.beamStabilityWarning) {
+      noteLines.push(
+        `- LATERAL SUPPORT (NDS 3.3.3): d/b = ${res.loads.depthToWidthRatio.toFixed(2)} (> 4.0); brace compression edge.`
+      );
+    }
     if (item.note) {
-      cy += 4;
-      doc.setFont('helvetica', 'bold');
-      doc.text(`Opening Note: `, margin + 6, cy);
-      doc.setFont('helvetica', 'normal');
-      doc.text(item.note, margin + 74, cy);
+      noteLines.push(`Opening Note: ${item.note}`);
     }
 
-    // Signature lines
-    const sigTop = pageHeight - 86;
+    for (const n of noteLines) {
+      if (cy > critMaxY) break;
+      const isWarn = n.startsWith('- WARNING:') || n.startsWith('- LATERAL SUPPORT');
+      doc.setFont('helvetica', isWarn ? 'bold' : 'normal');
+      doc.setTextColor(isWarn ? 180 : 45, isWarn ? 35 : 55, isWarn ? 24 : 68);
+      cy = writeWrapped(n, margin + 4, cy, contentWidth - 8, 10.5);
+    }
+
+    // Signature lines (clean balanced geometry inside margin..pageWidth-margin)
+    const sigTop = pageHeight - 74;
     doc.setDrawColor(180, 184, 192);
     doc.setLineWidth(0.7);
     doc.line(margin, sigTop - 16, pageWidth - margin, sigTop - 16);
 
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8.5);
+    doc.setFontSize(8.2);
     doc.setTextColor(45, 55, 68);
+
+    // Left signature block: margin .. margin+252
     doc.text('Designed by:', margin, sigTop);
-    doc.line(margin + 58, sigTop + 2, margin + 205, sigTop + 2);
-    doc.text('Date:', margin + 215, sigTop);
-    doc.line(margin + 240, sigTop + 2, margin + 256, sigTop + 2);
+    doc.line(margin + 54, sigTop + 2, margin + 174, sigTop + 2);
+    doc.text('Date:', margin + 182, sigTop);
+    doc.line(margin + 206, sigTop + 2, margin + 252, sigTop + 2);
 
-    const col2 = pageWidth / 2 + 12;
-    doc.text('Checked by:', col2, sigTop);
-    doc.line(col2 + 56, sigTop + 2, col2 + 195, sigTop + 2);
-    doc.text('Date:', col2 + 203, sigTop);
-    doc.line(col2 + 228, sigTop + 2, pageWidth - margin, sigTop + 2);
+    // Right signature block: pageWidth-margin-252 .. pageWidth-margin
+    const rightX = pageWidth - margin - 252;
+    doc.text('Checked by:', rightX, sigTop);
+    doc.line(rightX + 52, sigTop + 2, rightX + 174, sigTop + 2);
+    doc.text('Date:', rightX + 182, sigTop);
+    doc.line(rightX + 206, sigTop + 2, pageWidth - margin, sigTop + 2);
 
-    doc.setFontSize(7.2);
+    // Footer
+    doc.setFontSize(7.1);
     doc.setTextColor(120, 130, 142);
     doc.text(
-      `Project: ${projectDisplayLabel(state)}  •  ${HEADER_DATASET.meta.version}`,
+      `Project: ${projectDisplayLabel(state)}  |  ${HEADER_DATASET.meta.version}`,
       margin,
       pageHeight - 38
     );

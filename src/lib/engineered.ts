@@ -624,11 +624,17 @@ export function calculateEngineeredHeader(input: LookupInput): EngineeredResult 
 
 /**
  * Unified entry point used by Calculator, Report Builder, and Exports:
- *   - roof_snow <= 70, wall_height_ft === 0, and Exposure B or C: exact verbatim CSV lookup
- *   - roof_snow > 70, wall_height_ft > 0, or Exposure D: NDS-2018 ASD engineered sizing
+ *   - roof_snow <= 70, roof/floor trib <= 25, wall_height_ft === 0, Exposure B or C: exact CSV lookup
+ *   - roof_snow > 70, roof/floor trib > 25, wall_height_ft > 0, or Exposure D: NDS-2018 ASD sizing
  */
 export function resolveHeader(input: LookupInput): UnifiedLookupResult {
-  if (input.roof_snow > 70 || (input.wall_height_ft ?? 0) > 0 || input.exposure === 'D') {
+  if (
+    input.roof_snow > 70 ||
+    input.roof_trib_ft > 25 ||
+    input.floor_trib_ft > 25 ||
+    (input.wall_height_ft ?? 0) > 0 ||
+    input.exposure === 'D'
+  ) {
     return calculateEngineeredHeader(input);
   }
   return lookupHeader(input);
