@@ -78,7 +78,7 @@ export function saveProjectState(state: ProjectState): void {
 }
 
 export function nextSuggestedMark(items: readonly ScheduleItem[]): string {
-  let maxNum = 0;
+  let maxNum = 200;
   for (const item of items) {
     const match = /^H(\d+)$/i.exec(item.mark.trim());
     if (match) {
@@ -87,6 +87,22 @@ export function nextSuggestedMark(items: readonly ScheduleItem[]): string {
     }
   }
   return `H${maxNum + 1}`;
+}
+
+export function sortItemsByLevel(items: readonly ScheduleItem[]): ScheduleItem[] {
+  return [...items].sort((a, b) => {
+    const levelA = (a.level ?? '').trim();
+    const levelB = (b.level ?? '').trim();
+
+    if (levelA && !levelB) return -1;
+    if (!levelA && levelB) return 1;
+    if (levelA !== levelB) {
+      const cmp = levelA.localeCompare(levelB, undefined, { numeric: true, sensitivity: 'base' });
+      if (cmp !== 0) return cmp;
+    }
+
+    return a.mark.localeCompare(b.mark, undefined, { numeric: true, sensitivity: 'base' });
+  });
 }
 
 export function createId(): string {

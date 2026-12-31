@@ -95,6 +95,7 @@ export type SnowType = 'heated' | 'unheated';
 
 export interface ScheduleItem {
   id: string;
+  level?: string;
   mark: string;
   qty: number;
   exposure: WindExposure;

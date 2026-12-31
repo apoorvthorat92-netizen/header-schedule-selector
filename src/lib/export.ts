@@ -7,6 +7,7 @@ import {
   resolveHeader,
 } from './engineered';
 import { HEADER_DATASET } from './lookup';
+import { sortItemsByLevel } from './storage';
 import type { ProjectState, ScheduleItem } from './types';
 
 function csvCell(value: string | number | null | undefined): string {
@@ -68,6 +69,7 @@ export function buildScheduleCsv(
   lines.push('');
 
   const headers = [
+    'Level',
     'Mark',
     'Qty',
     'Snow Type',
@@ -86,7 +88,9 @@ export function buildScheduleCsv(
   ];
   lines.push(headers.map(csvCell).join(','));
 
-  for (const item of state.items) {
+  const sortedItems = sortItemsByLevel(state.items);
+  for (const item of sortedItems) {
+    const levelLabel = item.level?.trim() || '';
     const res = resolveHeader({
       exposure: item.exposure,
       span_ft: item.span_ft,
@@ -98,6 +102,7 @@ export function buildScheduleCsv(
     if (res.kind === 'OK') {
       lines.push(
         [
+          levelLabel,
           item.mark,
           item.qty,
           formatSnowType(item),
@@ -120,6 +125,7 @@ export function buildScheduleCsv(
     } else if (res.kind === 'ENGINEERED_OK') {
       lines.push(
         [
+          levelLabel,
           item.mark,
           item.qty,
           formatSnowType(item),
@@ -142,6 +148,7 @@ export function buildScheduleCsv(
     } else if (res.kind === 'ENGINEERED_EXCEEDED') {
       lines.push(
         [
+          levelLabel,
           item.mark,
           item.qty,
           formatSnowType(item),
@@ -164,6 +171,7 @@ export function buildScheduleCsv(
     } else if (res.kind === 'ENGINEERING_REQUIRED') {
       lines.push(
         [
+          levelLabel,
           item.mark,
           item.qty,
           formatSnowType(item),
@@ -186,6 +194,7 @@ export function buildScheduleCsv(
     } else {
       lines.push(
         [
+          levelLabel,
           item.mark,
           item.qty,
           formatSnowType(item),
@@ -243,7 +252,8 @@ export function downloadScheduleCsv(state: ProjectState): void {
  */
 export function downloadFullReportPdf(state: ProjectState): void {
   const dateStr = formatExportDate();
-  const totalPages = state.items.length;
+  const sortedItems = sortItemsByLevel(state.items);
+  const totalPages = sortedItems.length;
   if (totalPages === 0) return;
 
   const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'letter' });
@@ -252,7 +262,7 @@ export function downloadFullReportPdf(state: ProjectState): void {
   const margin = 42;
   const contentWidth = pageWidth - margin * 2;
 
-  state.items.forEach((item, index) => {
+  sortedItems.forEach((item, index) => {
     if (index > 0) doc.addPage();
 
     const pageNum = index + 1;
@@ -319,7 +329,8 @@ export function downloadFullReportPdf(state: ProjectState): void {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
     doc.setTextColor(220, 232, 240);
-    doc.text(`MARK: ${item.mark}`, pageWidth - margin - 12, 77, { align: 'right' });
+    const levelTag = item.level?.trim() ? `LEVEL: ${item.level.trim().toUpperCase()}  |  ` : '';
+    doc.text(`${levelTag}MARK: ${item.mark}`, pageWidth - margin - 12, 77, { align: 'right' });
 
     // Project metadata grid
     autoTable(doc, {
@@ -757,7 +768,9 @@ export function downloadSchedulePdf(state: ProjectState): void {
     criteriaY += 10.5;
   }
 
-  const bodyRows = state.items.map((item) => {
+  const sortedItems = sortItemsByLevel(state.items);
+  const bodyRows = sortedItems.map((item) => {
+    const levelLabel = item.level?.trim() || '—';
     const res = resolveHeader({
       exposure: item.exposure,
       span_ft: item.span_ft,
@@ -768,6 +781,7 @@ export function downloadSchedulePdf(state: ProjectState): void {
 
     if (res.kind === 'OK') {
       return [
+        levelLabel,
         item.mark,
         String(item.qty),
         formatSnowType(item),
@@ -784,6 +798,7 @@ export function downloadSchedulePdf(state: ProjectState): void {
 
     if (res.kind === 'ENGINEERED_OK') {
       return [
+        levelLabel,
         item.mark,
         String(item.qty),
         formatSnowType(item),
@@ -800,6 +815,7 @@ export function downloadSchedulePdf(state: ProjectState): void {
 
     if (res.kind === 'ENGINEERING_REQUIRED' || res.kind === 'ENGINEERED_EXCEEDED') {
       return [
+        levelLabel,
         item.mark,
         String(item.qty),
         formatSnowType(item),
@@ -817,6 +833,7 @@ export function downloadSchedulePdf(state: ProjectState): void {
     }
 
     return [
+      levelLabel,
       item.mark,
       String(item.qty),
       formatSnowType(item),
@@ -831,7 +848,7 @@ export function downloadSchedulePdf(state: ProjectState): void {
     ];
   });
 
-  const rowStatuses = state.items.map(
+  const rowStatuses = sortedItems.map(
     (item) =>
       resolveHeader({
         exposure: item.exposure,
@@ -847,6 +864,7 @@ export function downloadSchedulePdf(state: ProjectState): void {
     margin: { left: margin, right: margin, bottom: 72 },
     head: [
       [
+        'Level',
         'Mark',
         'Qty',
         'Snow\nType',
@@ -862,7 +880,7 @@ export function downloadSchedulePdf(state: ProjectState): void {
     ],
     body: bodyRows.length
       ? bodyRows
-      : [['—', '—', '—', '—', '—', '—', 'No headers added to report.', '—', '—', '—', '—']],
+      : [['—', '—', '—', '—', '—', '—', '—', 'No headers added to report.', '—', '—', '—', '—']],
     theme: 'grid',
     styles: {
       fontSize: 8.2,
@@ -885,7 +903,7 @@ export function downloadSchedulePdf(state: ProjectState): void {
         if (status === 'ENGINEERING_REQUIRED' || status === 'ENGINEERED_EXCEEDED') {
           data.cell.styles.fillColor = [254, 243, 242];
           data.cell.styles.textColor = [180, 35, 24];
-          if (data.column.index === 6) data.cell.styles.fontStyle = 'bold';
+          if (data.column.index === 7) data.cell.styles.fontStyle = 'bold';
         } else if (status === 'ENGINEERED_OK') {
           data.cell.styles.fillColor = [233, 241, 246];
           data.cell.styles.textColor = [30, 77, 107];

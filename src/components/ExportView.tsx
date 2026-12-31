@@ -2,6 +2,7 @@ import { FileDown, Printer } from 'lucide-react';
 import { DESIGN_CRITERIA } from '../lib/constants';
 import { downloadFullReportPdf, formatExportDate } from '../lib/export';
 import { resolveHeader } from '../lib/engineered';
+import { sortItemsByLevel } from '../lib/storage';
 import type { ProjectState } from '../lib/types';
 
 interface ExportViewProps {
@@ -10,7 +11,8 @@ interface ExportViewProps {
 
 export function ExportView({ state }: ExportViewProps) {
   const exportDate = formatExportDate();
-  const hasItems = state.items.length > 0;
+  const sortedItems = sortItemsByLevel(state.items);
+  const hasItems = sortedItems.length > 0;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
@@ -22,8 +24,8 @@ export function ExportView({ state }: ExportViewProps) {
             </h2>
             <p className="field-hint">
               Full PDF Report generates <strong>1 calculation sheet page per header</strong> (
-              {state.items.length} header{state.items.length === 1 ? '' : 's'} ={' '}
-              {state.items.length} page{state.items.length === 1 ? '' : 's'}).
+              {sortedItems.length} header{sortedItems.length === 1 ? '' : 's'} ={' '}
+              {sortedItems.length} page{sortedItems.length === 1 ? '' : 's'}), sorted by level.
             </p>
           </div>
 
@@ -35,7 +37,7 @@ export function ExportView({ state }: ExportViewProps) {
               onClick={() => downloadFullReportPdf(state)}
             >
               <FileDown size={16} />
-              Full PDF Report ({state.items.length} {state.items.length === 1 ? 'Page' : 'Pages'})
+              Full PDF Report ({sortedItems.length} {sortedItems.length === 1 ? 'Page' : 'Pages'})
             </button>
             <button
               type="button"
@@ -89,6 +91,7 @@ export function ExportView({ state }: ExportViewProps) {
           <table className="data-table">
             <thead>
               <tr>
+                <th>Level</th>
                 <th>Mark</th>
                 <th className="center-cell">Qty</th>
                 <th className="center-cell">Exp</th>
@@ -105,12 +108,12 @@ export function ExportView({ state }: ExportViewProps) {
             <tbody>
               {!hasItems ? (
                 <tr>
-                  <td colSpan={11} style={{ textAlign: 'center', color: 'var(--ink-muted)', padding: '24px' }}>
+                  <td colSpan={12} style={{ textAlign: 'center', color: 'var(--ink-muted)', padding: '24px' }}>
                     No openings in schedule yet. Add openings from the Calculator or Schedule tab.
                   </td>
                 </tr>
               ) : (
-                state.items.map((item) => {
+                sortedItems.map((item) => {
                   const res = resolveHeader({
                     exposure: item.exposure,
                     span_ft: item.span_ft,
@@ -128,6 +131,9 @@ export function ExportView({ state }: ExportViewProps) {
 
                   return (
                     <tr key={item.id} className={rowClass}>
+                      <td style={{ fontWeight: 500, whiteSpace: 'nowrap' }}>
+                        {item.level?.trim() || '—'}
+                      </td>
                       <td className="mono-cell" style={{ fontWeight: 700 }}>
                         {item.mark}
                       </td>

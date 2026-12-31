@@ -27,6 +27,7 @@ import {
   resolveHeader,
 } from '../lib/engineered';
 import { downloadFullReportPdf, downloadScheduleCsv, downloadSchedulePdf } from '../lib/export';
+import { sortItemsByLevel } from '../lib/storage';
 import type { ProjectInfo, ProjectState, ScheduleItem, SnowType } from '../lib/types';
 
 interface CalculatorViewProps {
@@ -60,6 +61,7 @@ export function CalculatorView({
   onDeleteItem,
   onClearAll,
 }: CalculatorViewProps) {
+  const [level, setLevel] = useState('');
   const [customMark, setCustomMark] = useState<string | null>(null);
   const [qty, setQty] = useState(1);
   const [note, setNote] = useState('');
@@ -76,6 +78,17 @@ export function CalculatorView({
   const mark = customMark ?? suggestedMark;
   const activeSnow = snowType === 'heated' ? project.heatedSnow : project.unheatedSnow;
   const trimmerCutLengthIn = computeTrimmerCutLengthIn(openingHeightIn);
+
+  const usedLevels = useMemo(() => {
+    const set = new Set<string>();
+    for (const item of items) {
+      const lv = (item.level ?? '').trim();
+      if (lv) set.add(lv);
+    }
+    return Array.from(set).sort((a, b) =>
+      a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
+    );
+  }, [items]);
 
   useEffect(() => {
     if (!addedToast) return;
@@ -94,9 +107,11 @@ export function CalculatorView({
   });
 
   const handleAdd = () => {
+    const cleanLevel = level.trim();
     const cleanMark = mark.trim() || suggestedMark;
     const cleanQty = Number.isFinite(qty) && qty >= 1 ? Math.floor(qty) : 1;
     onAddToReport({
+      level: cleanLevel,
       mark: cleanMark,
       qty: cleanQty,
       exposure,
@@ -113,7 +128,7 @@ export function CalculatorView({
     setNote('');
     setQty(1);
     setAddedToast(
-      `Added ${cleanMark} to report (${items.length + 1} page${items.length + 1 === 1 ? '' : 's'} ready)`
+      `Added ${cleanLevel ? `${cleanLevel} / ` : ''}${cleanMark} to report (${items.length + 1} page${items.length + 1 === 1 ? '' : 's'} ready)`
     );
     spanSelectRef.current?.focus();
   };
@@ -127,7 +142,7 @@ export function CalculatorView({
 
   const evaluatedItems = useMemo(
     () =>
-      items.map((item, idx) => ({
+      sortItemsByLevel(items).map((item, idx) => ({
         item,
         pageNumber: idx + 1,
         res: resolveHeader({
@@ -217,8 +232,28 @@ export function CalculatorView({
           </div>
 
           <div className="panel-body field-stack" onKeyDown={handleRapidKeyDown}>
-            <div className="sizing-row-inline">
-              <div className="field-group" style={{ flex: 1 }}>
+            <div className="sizing-row-inline sizing-row-level">
+              <div className="field-group" style={{ flex: 1.15 }}>
+                <label htmlFor="calc-level" className="field-label">
+                  Level
+                </label>
+                <input
+                  id="calc-level"
+                  type="text"
+                  list="level-suggestions"
+                  className="text-input"
+                  value={level}
+                  onChange={(e) => setLevel(e.target.value)}
+                  placeholder="e.g., Level 1"
+                />
+                <datalist id="level-suggestions">
+                  {usedLevels.map((lv) => (
+                    <option key={lv} value={lv} />
+                  ))}
+                </datalist>
+              </div>
+
+              <div className="field-group" style={{ flex: 0.9 }}>
                 <label htmlFor="calc-mark" className="field-label">
                   Header Mark
                 </label>
@@ -232,7 +267,7 @@ export function CalculatorView({
                 />
               </div>
 
-              <div className="field-group" style={{ width: '86px' }}>
+              <div className="field-group" style={{ width: '74px' }}>
                 <label htmlFor="calc-qty" className="field-label">
                   Qty
                 </label>
@@ -779,6 +814,7 @@ export function CalculatorView({
               <thead>
                 <tr>
                   <th className="center-cell">Page</th>
+                  <th>Level</th>
                   <th>Mark</th>
                   <th className="center-cell">Qty</th>
                   <th className="num-cell">Span</th>
@@ -808,6 +844,9 @@ export function CalculatorView({
                     <tr key={item.id} className={rowClass}>
                       <td className="center-cell mono-cell" style={{ color: 'var(--ink-muted)' }}>
                         p.{pageNumber}
+                      </td>
+                      <td style={{ fontWeight: 500, whiteSpace: 'nowrap' }}>
+                        {item.level?.trim() || '—'}
                       </td>
                       <td className="mono-cell" style={{ fontWeight: 700 }}>
                         {item.mark}

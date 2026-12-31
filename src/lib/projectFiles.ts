@@ -125,7 +125,8 @@ export function parseProjectJson(rawText: string): ProjectState {
 
     return {
       id: typeof r.id === 'string' && r.id.trim() ? r.id : createId(),
-      mark: typeof r.mark === 'string' && r.mark.trim() ? r.mark.trim() : `H${idx + 1}`,
+      level: typeof r.level === 'string' ? r.level.trim() : '',
+      mark: typeof r.mark === 'string' && r.mark.trim() ? r.mark.trim() : `H${201 + idx}`,
       qty: typeof r.qty === 'number' && r.qty >= 1 ? Math.floor(r.qty) : 1,
       exposure,
       span_ft,
