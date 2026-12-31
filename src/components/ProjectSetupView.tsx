@@ -60,7 +60,7 @@ export function ProjectSetupView({
                   onChange={(e) =>
                     onChangeProject({ ...project, projectNumber: e.target.value })
                   }
-                  placeholder="e.g., 2026-104"
+                  placeholder="e.g., 260101"
                   autoFocus
                 />
               </div>
@@ -103,7 +103,7 @@ export function ProjectSetupView({
                   className="text-input"
                   value={project.designer}
                   onChange={(e) => onChangeProject({ ...project, designer: e.target.value })}
-                  placeholder="Name or initials"
+                  placeholder="Full name of designer"
                 />
               </div>
             </div>
@@ -113,11 +113,6 @@ export function ProjectSetupView({
 
           <div className="setup-section">
             <h3 className="setup-section-title">2. Project Roof Snow Loads</h3>
-            <p className="field-hint" style={{ marginBottom: '12px' }}>
-              <code>0–70 psf</code> uses exact <code>header_table.csv</code> lookup.{' '}
-              <code>80–150 psf</code> uses preliminary <strong>ANSI/AWC NDS-2018 ASD</strong>{' '}
-              sizing (2-ply preferred for insulation cavity).
-            </p>
             <div className="setup-grid-2">
               <div className="snow-setup-card heated">
                 <div className="snow-setup-label">

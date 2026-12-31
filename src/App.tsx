@@ -147,24 +147,21 @@ export function App() {
                 id="btn-open-json"
                 className="btn btn-secondary btn-sm"
                 onClick={() => jsonInputRef.current?.click()}
-                title="Reopen a saved .json project file"
+                title="Reopen a saved project file"
               >
                 <FolderOpen size={14} />
-                Open .json
+                Open Project
               </button>
               <button
                 type="button"
                 id="btn-save-json"
                 className="btn btn-secondary btn-sm"
                 onClick={handleSaveJson}
-                title="Save project setup and all headers to a .json file"
+                title="Save project setup and all headers to a project file"
               >
                 <Save size={14} />
-                Save .json
+                Save Project
               </button>
-              <span className="data-version-tag" title="Validated CSV dataset hash and row count">
-                {HEADER_DATASET.meta.version} · {HEADER_DATASET.meta.rowCount.toLocaleString()} rows
-              </span>
             </div>
           </div>
 

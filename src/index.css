@@ -912,9 +912,7 @@ textarea {
 
 /* Desktop 2-step workflow additions */
 .setup-container {
-  max-width: 860px;
   width: 100%;
-  margin: 0 auto;
 }
 
 .setup-body {
