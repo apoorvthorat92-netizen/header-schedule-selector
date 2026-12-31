@@ -139,4 +139,49 @@ describe('Engineered NDS-2018 ASD header sizing (80–150 psf)', () => {
       expect(wallRes.loads.wDeadPlf).toBe(15 * 10 + 150); // roof dead + wall dead
     }
   });
+
+  it('computes exact trimmer cut lengths and triggers NDS buckling Cp check on tall openings', () => {
+    const std = calculateEngineeredHeader({
+      exposure: 'C',
+      span_ft: 8,
+      roof_trib_ft: 10,
+      floor_trib_ft: 0,
+      roof_snow: 90,
+      opening_height_in: 80, // 6'-8" RO
+    });
+    expect(std.loads.trimmerCutLengthIn).toBe(78.5); // 80 - 1.5" plate
+    expect(std.loads.trimmerGoverningMode).toBe('bearing');
+
+    const tall = calculateEngineeredHeader({
+      exposure: 'C',
+      span_ft: 10,
+      roof_trib_ft: 15,
+      floor_trib_ft: 10,
+      roof_snow: 120,
+      opening_height_in: 168, // 14'-0" tall RO -> le/d = 166.5 / 5.5 = 30.27
+    });
+    expect(tall.loads.trimmerCutLengthIn).toBe(166.5);
+    expect(tall.loads.trimmerCp).toBeLessThan(std.loads.trimmerCp);
+    expect(tall.loads.trimmerCp).toBeLessThan(0.35);
+    expect(tall.loads.trimmerBucklingCapLbs).toBeLessThan(std.loads.trimmerBucklingCapLbs);
+    // For a 3.5"-wide 2-ply LVL (bearing cap = 405 * 1.5 * 3.5 = 2,126.25 lb), bearing governs over 14' buckling (3,270 lb)
+    expect(tall.loads.trimmerGoverningMode).toBe(
+      tall.loads.trimmerBucklingCapLbs < tall.loads.trimmerBearingCapLbs ? 'buckling' : 'bearing'
+    );
+  });
+
+  it('flags beamStabilityWarning when header depth/width ratio exceeds 4.0', () => {
+    // 16 ft span at 100 psf selects a deep narrow (2) 1 3/4" x 16"+ LVL (d/b >= 4.57 > 4.0)
+    const res = calculateEngineeredHeader({
+      exposure: 'C',
+      span_ft: 16,
+      roof_trib_ft: 10,
+      floor_trib_ft: 0,
+      roof_snow: 100,
+    });
+    if (res.kind === 'ENGINEERED_OK' && res.selectedMember) {
+      const ratio = res.selectedMember.depthIn / (res.selectedMember.plies * res.selectedMember.widthIn);
+      expect(res.loads.beamStabilityWarning).toBe(ratio > 4.0);
+    }
+  });
 });

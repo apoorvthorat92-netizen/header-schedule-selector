@@ -1,4 +1,8 @@
-import { WALL_DEAD_PSF } from './constants';
+import {
+  BOTTOM_PLATE_THICKNESS_IN,
+  DEFAULT_OPENING_HEIGHT_IN,
+  WALL_DEAD_PSF,
+} from './constants';
 import { lookupHeader } from './lookup';
 import type { LookupInput, LookupResult, WindExposure } from './types';
 
@@ -27,6 +31,8 @@ export interface LoadCheckSummary {
   governingComboLabel: string;
   governingCd: number;
   wGovPlf: number;
+  reactionComboLabel: string;
+  reactionCd: number;
   momentFtLbs: number;
   shearLbs: number;
   reactionLbs: number;
@@ -44,6 +50,14 @@ export interface LoadCheckSummary {
   bearingStressPsi: number;
   bearingUtil: number;
   bearingLengthIn: number;
+  trimmerCutLengthIn: number;
+  trimmerCp: number;
+  trimmerBucklingCapLbs: number;
+  trimmerBearingCapLbs: number;
+  trimmerBucklingUtil: number;
+  trimmerGoverningMode: 'bearing' | 'buckling';
+  depthToWidthRatio: number;
+  beamStabilityWarning: boolean;
 }
 
 export interface EngineeredResult {
@@ -55,6 +69,7 @@ export interface EngineeredResult {
   floorTribFt: number;
   roofSnowPsf: number;
   wallHeightFt: number;
+  openingHeightIn: number;
   kingStuds: number;
   trimmers: number | null;
   selectedMember: EngineeredMemberSpec | null;
@@ -69,10 +84,17 @@ export interface EngineeredResult {
 export type UnifiedLookupResult = LookupResult | EngineeredResult;
 
 /**
- * Bearing perpendicular-to-grain for Hem-Fir No. 2 wall framing / plates (NDS Supplement Table 4A).
- * Governs trimmer (jack stud) bearing when HF #2 plates support LVL or PSL headers.
+ * Hem-Fir No. 2 wall framing / plate properties (ANSI/AWC NDS-2018 Supplement Table 4A).
+ * - Fc⊥ = 405 psi (bearing perpendicular to grain on HF #2 plates)
+ * - Fc  = 1,300 psi, CF (2x6) = 1.1 (compression parallel to grain for jack/trimmer studs)
+ * - Emin = 470,000 psi (modulus of elasticity for stability calculations)
  */
 export const HF2_PLATE_FC_PERP_PSI = 405;
+export const HF2_STUD_FC_PSI = 1300;
+export const HF2_STUD_2X6_CF_FC = 1.1;
+export const HF2_STUD_EMIN_PSI = 470_000;
+export const HF2_STUD_C_FACTOR = 0.8; // sawn lumber column stability parameter c
+
 export const ROOF_DEAD_PSF = 15;
 export const FLOOR_DEAD_PSF = 15;
 export const FLOOR_LIVE_PSF = 40;
@@ -88,6 +110,64 @@ function pslDepthFactor(depthIn: number): number {
 }
 
 /**
+ * Computes exact trimmer (jack stud) cut length from rough opening height (subfloor to
+ * underside of header) assuming a single 1.5" bottom plate.
+ */
+export function computeTrimmerCutLengthIn(openingHeightIn: number): number {
+  return Math.max(0, openingHeightIn - BOTTOM_PLATE_THICKNESS_IN);
+}
+
+/**
+ * Formats an inch dimension into crisp carpentry notation, e.g. 78.5 -> 6'-6 1/2" (78.5").
+ */
+export function formatFeetInches(inches: number): string {
+  const safe = Math.max(0, inches);
+  const feet = Math.floor(safe / 12);
+  const rem = safe - feet * 12;
+  const wholeIn = Math.floor(rem);
+  const frac = rem - wholeIn;
+  let fracStr = '';
+  if (Math.abs(frac - 0.5) < 0.05) fracStr = ' 1/2';
+  else if (Math.abs(frac - 0.25) < 0.05) fracStr = ' 1/4';
+  else if (Math.abs(frac - 0.75) < 0.05) fracStr = ' 3/4';
+  else if (frac >= 0.05) fracStr = `.${Math.round(frac * 10)}`;
+  return `${feet}'-${wholeIn}${fracStr}"`;
+}
+
+/**
+ * NDS-2018 Section 3.7.1 Column Stability Factor (Cp) for a single HF #2 2x6 trimmer (jack stud)
+ * braced on its weak axis by continuous sheathing / king stud nailing, checking strong-axis (d = 5.5").
+ */
+export function computeTrimmerAxialCapacity(
+  trimmerCutLengthIn: number,
+  cd: number
+): { cp: number; slenderness: number; allowableLbs: number; exceedsSlenderness: boolean } {
+  const dIn = 5.5;
+  const areaIn2 = 1.5 * dIn; // 8.25 in^2
+  const slenderness = trimmerCutLengthIn / dIn;
+  const exceedsSlenderness = slenderness > 50;
+
+  if (slenderness <= 0.001) {
+    return {
+      cp: 1.0,
+      slenderness: 0,
+      allowableLbs: HF2_STUD_FC_PSI * HF2_STUD_2X6_CF_FC * cd * areaIn2,
+      exceedsSlenderness: false,
+    };
+  }
+
+  const fcStar = HF2_STUD_FC_PSI * HF2_STUD_2X6_CF_FC * cd;
+  const fce = (0.822 * HF2_STUD_EMIN_PSI) / (slenderness * slenderness);
+  const ratio = fce / fcStar;
+  const c = HF2_STUD_C_FACTOR;
+  const term = (1 + ratio) / (2 * c);
+  const cp = Math.max(0, term - Math.sqrt(Math.max(0, term * term - ratio / c)));
+  const allowableLbs = fcStar * cp * areaIn2;
+
+  return { cp, slenderness, allowableLbs, exceedsSlenderness };
+}
+
+/**
  * Candidate 2x6-wall headers ordered to prefer 2-ply options (leaving room for insulation
  * between plies in a 5.5" 2x6 wall) before falling back to 3-ply or solid 5 1/4" PSL:
  *   1. (2) Hem-Fir No. 2 sawn lumber   (2.5" cavity for insulation)
@@ -95,8 +175,6 @@ function pslDepthFactor(depthIn: number): number {
  *   3. (3) Hem-Fir No. 2 sawn lumber   (1.0" cavity)
  *   4. (3) 2.0E LVL                    (0.25" — no insulation cavity)
  *   5. (1) 5 1/4" 2.0E PSL             (0.25" — no insulation cavity)
- *
- * All widths fit within a standard 2x6 wall (actual width <= 5.5 in).
  */
 export const ENGINEERED_MEMBER_CATALOG: readonly EngineeredMemberSpec[] = [
   // 1. (2) plies Hem-Fir No. 2 (2.5" insulation cavity in 2x6 wall)
@@ -252,7 +330,7 @@ function formatInches(val: number): string {
  * (matches header_table.csv king_studs_exp_b / king_studs_exp_c identically).
  *
  * NOTE: Exposure D is NOT included in prescriptive IRC Table R602.7.5.
- * For Exposure D, this returns the Exposure C count as a minimum reference baseline only;
+ * For Exposure D, returns Exposure C count as a minimum reference baseline only;
  * lateral wind design by a licensed PE is required.
  */
 export function getKingStudsR602_7_5(spanFt: number, exposure: WindExposure): number {
@@ -313,7 +391,8 @@ function evaluateMember(
   roofTribFt: number,
   floorTribFt: number,
   roofSnowPsf: number,
-  wallHeightFt: number
+  wallHeightFt: number,
+  openingHeightIn: number
 ): { passes: boolean; trimmers: number; loads: LoadCheckSummary } {
   const totalWidthIn = spec.plies * spec.widthIn;
   const depthIn = spec.depthIn;
@@ -330,47 +409,48 @@ function evaluateMember(
 
   let maxBendingUtil = 0;
   let maxShearUtil = 0;
+  let maxCombinedUtil = -1;
   let governingCombo = combos[0];
+  let reactionCombo = combos[0];
   let maxMomentFtLbs = 0;
   let maxShearLbs = 0;
-  let maxReactionLbs = 0;
+  let maxReactionLbs = -1;
 
   for (const combo of combos) {
     const momentFtLbs = (combo.wPlf * spanFt * spanFt) / 8;
     const momentInLbs = momentFtLbs * 12;
     const reactionLbs = (combo.wPlf * spanFt) / 2;
-    // Conservative full end-reaction shear check (does not subtract load within d of support)
+    // Conservative full end-reaction shear check (NDS 3.4.3.1 allows reducing within d of support)
     const shearLbs = reactionLbs;
 
     const fbAllow = spec.fbBasePsi * combo.cd * spec.sizeFactor;
     const fvAllow = spec.fvPsi * combo.cd;
 
-    const fbActual = momentInLbs / sectionModulus;
-    const fvActual = (1.5 * shearLbs) / areaIn2;
-
-    const bUtil = fbActual / fbAllow;
-    const sUtil = fvActual / fvAllow;
+    const bUtil = momentInLbs / (sectionModulus * fbAllow);
+    const sUtil = (1.5 * shearLbs) / (areaIn2 * fvAllow);
+    const combinedUtil = Math.max(bUtil, sUtil);
 
     if (bUtil > maxBendingUtil) maxBendingUtil = bUtil;
     if (sUtil > maxShearUtil) maxShearUtil = sUtil;
-    if (Math.max(bUtil, sUtil) >= Math.max(
-      (governingCombo.wPlf * spanFt * spanFt * 12) / (8 * sectionModulus * spec.fbBasePsi * governingCombo.cd * spec.sizeFactor),
-      (1.5 * (governingCombo.wPlf * spanFt) / 2) / (areaIn2 * spec.fvPsi * governingCombo.cd)
-    )) {
+    if (combinedUtil >= maxCombinedUtil) {
+      maxCombinedUtil = combinedUtil;
       governingCombo = combo;
     }
     if (momentFtLbs > maxMomentFtLbs) maxMomentFtLbs = momentFtLbs;
     if (shearLbs > maxShearLbs) maxShearLbs = shearLbs;
-    if (reactionLbs > maxReactionLbs) maxReactionLbs = reactionLbs;
+    if (reactionLbs >= maxReactionLbs) {
+      maxReactionLbs = reactionLbs;
+      reactionCombo = combo;
+    }
   }
 
   // Deflection checks (service loads, simple span uniform load: 5 w L^4 / (384 E I))
   const spanIn = spanFt * 12;
   const deflFactor = (5 * Math.pow(spanIn, 4)) / (384 * spec.ePsi * momentOfInertia);
-  const snowDeflIn = (wSnowPlf / 12) * deflFactor;
+  const wRoofServiceMax = Math.max(wSnowPlf, wRoofLivePlf);
+  const snowDeflIn = (wRoofServiceMax / 12) * deflFactor;
   const liveDeflIn = (wFloorLivePlf / 12) * deflFactor;
-  const totalServicePlf =
-    wDeadPlf + Math.max(wFloorLivePlf, 0) + Math.max(wSnowPlf, wRoofLivePlf);
+  const totalServicePlf = wDeadPlf + Math.max(wFloorLivePlf, 0) + wRoofServiceMax;
   const totalDeflIn = (totalServicePlf / 12) * deflFactor;
 
   const allowSnowDeflIn = spanIn / 360;
@@ -380,15 +460,35 @@ function evaluateMember(
   const liveDeflUtil = allowSnowDeflIn > 0 ? liveDeflIn / allowSnowDeflIn : 0;
   const totalDeflUtil = allowTotalDeflIn > 0 ? totalDeflIn / allowTotalDeflIn : 0;
 
-  // Trimmer (jack stud) bearing check governed by weaker of header Fc⊥ and HF #2 plate Fc⊥ = 405 psi
+  // Trimmer (jack stud) checks:
+  //   1) Bearing perpendicular-to-grain (Cb = 1.0 at header end per NDS 3.10.4)
+  //      governed by weaker of header Fc⊥ and HF #2 wall plate Fc⊥ = 405 psi.
+  //   2) Axial column buckling (NDS 3.7.1 Cp) for HF #2 2x6 trimmer cut length (RO - 1.5").
+  const trimmerCutLengthIn = computeTrimmerCutLengthIn(openingHeightIn);
   const bearingWidthIn = Math.min(totalWidthIn, 5.5);
   const governingFcPerp = Math.min(spec.fcPerpPsi, HF2_PLATE_FC_PERP_PSI);
-  const capPerTrimmerLbs = governingFcPerp * 1.5 * bearingWidthIn;
-  const trimmers = Math.max(1, Math.ceil(maxReactionLbs / capPerTrimmerLbs));
+  const trimmerBearingCapLbs = governingFcPerp * 1.5 * bearingWidthIn;
+  const trimmersByBearing = Math.max(1, Math.ceil(maxReactionLbs / trimmerBearingCapLbs));
+
+  const axial = computeTrimmerAxialCapacity(trimmerCutLengthIn, reactionCombo.cd);
+  const trimmerBucklingCapLbs = axial.allowableLbs;
+  const trimmersByBuckling =
+    trimmerBucklingCapLbs > 0 ? Math.max(1, Math.ceil(maxReactionLbs / trimmerBucklingCapLbs)) : 99;
+
+  const trimmers = Math.max(trimmersByBearing, trimmersByBuckling);
+  const trimmerGoverningMode: 'bearing' | 'buckling' =
+    trimmersByBuckling > trimmersByBearing ? 'buckling' : 'bearing';
+
   const bearingLengthIn = trimmers * 1.5;
   const bearingAreaIn2 = bearingLengthIn * bearingWidthIn;
   const bearingStressPsi = bearingAreaIn2 > 0 ? maxReactionLbs / bearingAreaIn2 : 0;
   const bearingUtil = governingFcPerp > 0 ? bearingStressPsi / governingFcPerp : 0;
+  const trimmerBucklingUtil =
+    trimmerBucklingCapLbs > 0 ? maxReactionLbs / (trimmers * trimmerBucklingCapLbs) : 0;
+
+  // NDS 3.3.3 / 4.4.1 lateral support reminder for deep narrow headers (d/b > 4.0)
+  const depthToWidthRatio = depthIn / totalWidthIn;
+  const beamStabilityWarning = depthToWidthRatio > 4.0;
 
   const passes =
     maxBendingUtil <= 1.0 &&
@@ -409,9 +509,11 @@ function evaluateMember(
       governingComboLabel: governingCombo.label,
       governingCd: governingCombo.cd,
       wGovPlf: governingCombo.wPlf,
+      reactionComboLabel: reactionCombo.label,
+      reactionCd: reactionCombo.cd,
       momentFtLbs: maxMomentFtLbs,
       shearLbs: maxShearLbs,
-      reactionLbs: maxReactionLbs,
+      reactionLbs: Math.max(0, maxReactionLbs),
       snowDeflIn,
       liveDeflIn,
       totalDeflIn,
@@ -426,6 +528,14 @@ function evaluateMember(
       bearingStressPsi,
       bearingUtil,
       bearingLengthIn,
+      trimmerCutLengthIn,
+      trimmerCp: axial.cp,
+      trimmerBucklingCapLbs,
+      trimmerBearingCapLbs,
+      trimmerBucklingUtil,
+      trimmerGoverningMode,
+      depthToWidthRatio,
+      beamStabilityWarning,
     },
   };
 }
@@ -438,6 +548,7 @@ function evaluateMember(
  */
 export function calculateEngineeredHeader(input: LookupInput): EngineeredResult {
   const wallHeightFt = Math.max(0, input.wall_height_ft ?? 0);
+  const openingHeightIn = Math.max(12, input.opening_height_in ?? DEFAULT_OPENING_HEIGHT_IN);
   const kingStuds = getKingStudsR602_7_5(input.span_ft, input.exposure);
   const exposureDWarning = input.exposure === 'D';
 
@@ -447,7 +558,8 @@ export function calculateEngineeredHeader(input: LookupInput): EngineeredResult 
     input.roof_trib_ft,
     input.floor_trib_ft,
     input.roof_snow,
-    wallHeightFt
+    wallHeightFt,
+    openingHeightIn
   );
 
   for (const spec of ENGINEERED_MEMBER_CATALOG) {
@@ -457,7 +569,8 @@ export function calculateEngineeredHeader(input: LookupInput): EngineeredResult 
       input.roof_trib_ft,
       input.floor_trib_ft,
       input.roof_snow,
-      wallHeightFt
+      wallHeightFt,
+      openingHeightIn
     );
     lastEvaluated = evalRes;
 
@@ -471,6 +584,7 @@ export function calculateEngineeredHeader(input: LookupInput): EngineeredResult 
         floorTribFt: input.floor_trib_ft,
         roofSnowPsf: input.roof_snow,
         wallHeightFt,
+        openingHeightIn,
         kingStuds,
         trimmers: evalRes.trimmers,
         selectedMember: spec,
@@ -494,6 +608,7 @@ export function calculateEngineeredHeader(input: LookupInput): EngineeredResult 
     floorTribFt: input.floor_trib_ft,
     roofSnowPsf: input.roof_snow,
     wallHeightFt,
+    openingHeightIn,
     kingStuds,
     trimmers: null,
     selectedMember: null,

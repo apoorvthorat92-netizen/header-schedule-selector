@@ -56,6 +56,7 @@ export interface LookupInput {
   floor_trib_ft: number;
   roof_snow: number;
   wall_height_ft?: number;
+  opening_height_in?: number;
 }
 
 export interface LookupResultOk {
@@ -102,6 +103,7 @@ export interface ScheduleItem {
   floor_trib_ft: number;
   roof_snow: number;
   wall_height_ft?: number;
+  opening_height_in?: number;
   snowType?: SnowType;
   note?: string;
 }

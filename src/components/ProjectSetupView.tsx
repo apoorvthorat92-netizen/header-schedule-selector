@@ -2,11 +2,7 @@ import { ArrowRight, Flame, Snowflake } from 'lucide-react';
 import {
   EXPOSURE_OPTIONS,
   EXTENDED_SNOW_OPTIONS,
-  FLOOR_TRIB_OPTIONS,
   ROOF_SNOW_OPTIONS,
-  ROOF_TRIB_OPTIONS,
-  WALL_DEAD_PSF,
-  WALL_HEIGHT_OPTIONS,
 } from '../lib/constants';
 import type { ProjectInfo, WindExposure } from '../lib/types';
 
@@ -37,8 +33,8 @@ export function ProjectSetupView({
               Step 1 — One-Time Project Setup
             </h2>
             <p className="field-hint">
-              Enter these project values once. On the next screen you only enter each header span
-              and choose Heated or Unheated roof snow.
+              Set project-wide inputs once. Roof, floor, and wall tributaries plus opening height
+              are entered per header on Step 2.
             </p>
           </div>
           {reportCount > 0 && (
@@ -120,7 +116,7 @@ export function ProjectSetupView({
             <p className="field-hint" style={{ marginBottom: '12px' }}>
               <code>0–70 psf</code> uses exact <code>header_table.csv</code> lookup.{' '}
               <code>80–150 psf</code> uses preliminary <strong>ANSI/AWC NDS-2018 ASD</strong>{' '}
-              sizing (<code>HF #2 → 2.0E LVL → 2.0E PSL</code>).
+              sizing (2-ply preferred for insulation cavity).
             </p>
             <div className="setup-grid-2">
               <div className="snow-setup-card heated">
@@ -147,7 +143,7 @@ export function ProjectSetupView({
                       </option>
                     ))}
                   </optgroup>
-                  <optgroup label="80–150 psf (Engineered NDS: HF #2 → LVL → PSL)">
+                  <optgroup label="80–150 psf (Engineered NDS: 2-ply first)">
                     {EXTENDED_SNOW_OPTIONS.map((v) => (
                       <option key={v} value={v}>
                         {v} psf — Engineered NDS
@@ -181,7 +177,7 @@ export function ProjectSetupView({
                       </option>
                     ))}
                   </optgroup>
-                  <optgroup label="80–150 psf (Engineered NDS: HF #2 → LVL → PSL)">
+                  <optgroup label="80–150 psf (Engineered NDS: 2-ply first)">
                     {EXTENDED_SNOW_OPTIONS.map((v) => (
                       <option key={v} value={v}>
                         {v} psf — Engineered NDS
@@ -196,112 +192,37 @@ export function ProjectSetupView({
           <div className="setup-divider" />
 
           <div className="setup-section">
-            <h3 className="setup-section-title">
-              3. Table Lookup Defaults <span className="field-hint">(can be overridden per header)</span>
-            </h3>
-            <div className="setup-grid-2">
-              <div className="field-group">
-                <label htmlFor="setup-exposure" className="field-label">
-                  Wind Exposure
-                </label>
-                <select
-                  id="setup-exposure"
-                  className="select-input mono"
-                  value={project.defaultExposure}
-                  onChange={(e) =>
-                    onChangeProject({
-                      ...project,
-                      defaultExposure: e.target.value as WindExposure,
-                    })
-                  }
-                >
-                  {EXPOSURE_OPTIONS.map((exp) => (
-                    <option key={exp} value={exp}>
-                      Exposure {exp}
-                      {exp === 'D' ? ' (PE req’d for king studs)' : ''}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="field-group">
-                <div className="field-label-row">
-                  <label htmlFor="setup-wall-height" className="field-label">
-                    Ext. Wall Height on Header
-                  </label>
-                  <span className="field-hint">{WALL_DEAD_PSF} psf dead load</span>
-                </div>
-                <select
-                  id="setup-wall-height"
-                  className="select-input mono"
-                  value={project.defaultWallHeightFt}
-                  onChange={(e) =>
-                    onChangeProject({
-                      ...project,
-                      defaultWallHeightFt: Number.parseInt(e.target.value, 10),
-                    })
-                  }
-                >
-                  {WALL_HEIGHT_OPTIONS.map((v) => (
-                    <option key={v} value={v}>
-                      {v === 0 ? '0 ft (no wall above header)' : `${v} ft (+${v * WALL_DEAD_PSF} plf dead)`}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="field-group">
-                <label htmlFor="setup-roof-trib" className="field-label">
-                  Roof Tributary (ft)
-                </label>
-                <select
-                  id="setup-roof-trib"
-                  className="select-input mono"
-                  value={project.defaultRoofTrib}
-                  onChange={(e) =>
-                    onChangeProject({
-                      ...project,
-                      defaultRoofTrib: Number.parseInt(e.target.value, 10),
-                    })
-                  }
-                >
-                  {ROOF_TRIB_OPTIONS.map((v) => (
-                    <option key={v} value={v}>
-                      {v} ft
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="field-group">
-                <label htmlFor="setup-floor-trib" className="field-label">
-                  Floor Tributary (ft)
-                </label>
-                <select
-                  id="setup-floor-trib"
-                  className="select-input mono"
-                  value={project.defaultFloorTrib}
-                  onChange={(e) =>
-                    onChangeProject({
-                      ...project,
-                      defaultFloorTrib: Number.parseInt(e.target.value, 10),
-                    })
-                  }
-                >
-                  {FLOOR_TRIB_OPTIONS.map((v) => (
-                    <option key={v} value={v}>
-                      {v} ft
-                    </option>
-                  ))}
-                </select>
-              </div>
+            <h3 className="setup-section-title">3. Wind Exposure Category</h3>
+            <div className="field-group" style={{ maxWidth: '380px' }}>
+              <label htmlFor="setup-exposure" className="field-label">
+                Project Wind Exposure
+              </label>
+              <select
+                id="setup-exposure"
+                className="select-input mono"
+                value={project.defaultExposure}
+                onChange={(e) =>
+                  onChangeProject({
+                    ...project,
+                    defaultExposure: e.target.value as WindExposure,
+                  })
+                }
+              >
+                {EXPOSURE_OPTIONS.map((exp) => (
+                  <option key={exp} value={exp}>
+                    Exposure {exp}
+                    {exp === 'D' ? ' (PE req’d for king studs)' : ''}
+                  </option>
+                ))}
+              </select>
+              <span className="field-hint">
+                IRC Table R602.7.5 covers B and C only; Exposure D requires PE verification.
+              </span>
             </div>
           </div>
 
           <div className="setup-footer">
-            <span className="field-hint">
-              Saved automatically in your browser.
-            </span>
+            <span className="field-hint">Saved automatically in your browser.</span>
             <button type="submit" id="btn-continue-sizing" className="btn btn-primary btn-lg">
               Continue to Header Sizing
               <ArrowRight size={17} />

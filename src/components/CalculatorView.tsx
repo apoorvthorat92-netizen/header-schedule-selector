@@ -2,8 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   Copy,
   FileDown,
   FileSpreadsheet,
@@ -16,15 +14,21 @@ import {
   Upload,
 } from 'lucide-react';
 import {
+  DEFAULT_OPENING_HEIGHT_IN,
   EXPOSURE_OPTIONS,
   FLOOR_TRIB_OPTIONS,
+  OPENING_HEIGHT_OPTIONS,
   ROOF_TRIB_OPTIONS,
   SPAN_OPTIONS,
   WALL_DEAD_PSF,
   WALL_HEIGHT_OPTIONS,
 } from '../lib/constants';
+import {
+  computeTrimmerCutLengthIn,
+  formatFeetInches,
+  resolveHeader,
+} from '../lib/engineered';
 import { downloadFullReportPdf, downloadScheduleCsv, downloadSchedulePdf } from '../lib/export';
-import { resolveHeader } from '../lib/engineered';
 import { downloadSampleBatchCsv, parseBatchCsv } from '../lib/projectFiles';
 import type { ProjectInfo, ProjectState, ScheduleItem, SnowType, WindExposure } from '../lib/types';
 
@@ -64,11 +68,11 @@ export function CalculatorView({
   const [customMark, setCustomMark] = useState<string | null>(null);
   const [qty, setQty] = useState(1);
   const [note, setNote] = useState('');
-  const [showOverrides, setShowOverrides] = useState(false);
-  const [overrideExp, setOverrideExp] = useState<WindExposure | null>(null);
-  const [overrideRoof, setOverrideRoof] = useState<number | null>(null);
-  const [overrideFloor, setOverrideFloor] = useState<number | null>(null);
-  const [overrideWallHeight, setOverrideWallHeight] = useState<number | null>(null);
+  const [exposure, setExposure] = useState<WindExposure>(project.defaultExposure);
+  const [roofTribFt, setRoofTribFt] = useState<number>(project.defaultRoofTrib);
+  const [floorTribFt, setFloorTribFt] = useState<number>(project.defaultFloorTrib);
+  const [wallHeightFt, setWallHeightFt] = useState<number>(project.defaultWallHeightFt);
+  const [openingHeightIn, setOpeningHeightIn] = useState<number>(DEFAULT_OPENING_HEIGHT_IN);
   const [addedToast, setAddedToast] = useState<string | null>(null);
   const [batchFeedback, setBatchFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(
     null
@@ -79,11 +83,8 @@ export function CalculatorView({
   const csvInputRef = useRef<HTMLInputElement>(null);
 
   const mark = customMark ?? suggestedMark;
-  const activeExposure = overrideExp ?? project.defaultExposure;
-  const activeRoofTrib = overrideRoof ?? project.defaultRoofTrib;
-  const activeFloorTrib = overrideFloor ?? project.defaultFloorTrib;
-  const activeWallHeight = overrideWallHeight ?? project.defaultWallHeightFt;
   const activeSnow = snowType === 'heated' ? project.heatedSnow : project.unheatedSnow;
+  const trimmerCutLengthIn = computeTrimmerCutLengthIn(openingHeightIn);
 
   useEffect(() => {
     if (!addedToast) return;
@@ -97,14 +98,14 @@ export function CalculatorView({
     return () => window.clearTimeout(t);
   }, [batchFeedback]);
 
-  // Synchronous lookup: <=70 psf, no wall above, Exp B/C -> exact CSV; otherwise NDS-2018 ASD.
   const result = resolveHeader({
-    exposure: activeExposure,
+    exposure,
     span_ft: spanFt,
-    roof_trib_ft: activeRoofTrib,
-    floor_trib_ft: activeFloorTrib,
+    roof_trib_ft: roofTribFt,
+    floor_trib_ft: floorTribFt,
     roof_snow: activeSnow,
-    wall_height_ft: activeWallHeight,
+    wall_height_ft: wallHeightFt,
+    opening_height_in: openingHeightIn,
   });
 
   const handleAdd = () => {
@@ -113,12 +114,13 @@ export function CalculatorView({
     onAddToReport({
       mark: cleanMark,
       qty: cleanQty,
-      exposure: activeExposure,
+      exposure,
       span_ft: spanFt,
-      roof_trib_ft: activeRoofTrib,
-      floor_trib_ft: activeFloorTrib,
+      roof_trib_ft: roofTribFt,
+      floor_trib_ft: floorTribFt,
       roof_snow: activeSnow,
-      wall_height_ft: activeWallHeight,
+      wall_height_ft: wallHeightFt,
+      opening_height_in: openingHeightIn,
       snowType,
       note: note.trim(),
     });
@@ -128,7 +130,6 @@ export function CalculatorView({
     setAddedToast(
       `Added ${cleanMark} to report (${items.length + 1} page${items.length + 1 === 1 ? '' : 's'} ready)`
     );
-    // Keep focus on Span dropdown for keyboard rapid-entry across 50+ headers.
     spanSelectRef.current?.focus();
   };
 
@@ -154,7 +155,8 @@ export function CalculatorView({
         return;
       }
       onBatchAdd(imported);
-      const skipNote = skipped.length > 0 ? ` (${skipped.length} row${skipped.length === 1 ? '' : 's'} skipped)` : '';
+      const skipNote =
+        skipped.length > 0 ? ` (${skipped.length} row${skipped.length === 1 ? '' : 's'} skipped)` : '';
       setBatchFeedback({
         kind: 'ok',
         text: `Imported ${imported.length} header${imported.length === 1 ? '' : 's'} from "${file.name}"${skipNote}`,
@@ -179,6 +181,7 @@ export function CalculatorView({
           floor_trib_ft: item.floor_trib_ft,
           roof_snow: item.roof_snow,
           wall_height_ft: item.wall_height_ft ?? 0,
+          opening_height_in: item.opening_height_in ?? DEFAULT_OPENING_HEIGHT_IN,
         }),
       })),
     [items]
@@ -211,11 +214,6 @@ export function CalculatorView({
 
   const projectState: ProjectState = { project, items };
   const hasProjectLabel = project.projectNumber.trim() || project.name.trim();
-  const hasCustomOverride =
-    overrideExp !== null ||
-    overrideRoof !== null ||
-    overrideFloor !== null ||
-    overrideWallHeight !== null;
 
   const cardStatusClass =
     result.kind === 'ENGINEERING_REQUIRED' || result.kind === 'ENGINEERED_EXCEEDED'
@@ -236,25 +234,13 @@ export function CalculatorView({
           </div>
           <div className="project-strip-meta">
             <span>
-              <Flame size={13} /> Heated Snow: <strong>{project.heatedSnow}</strong>
+              <Flame size={13} /> Heated Snow: <strong>{project.heatedSnow} psf</strong>
             </span>
             <span>
-              <Snowflake size={13} /> Unheated Snow: <strong>{project.unheatedSnow}</strong>
+              <Snowflake size={13} /> Unheated Snow: <strong>{project.unheatedSnow} psf</strong>
             </span>
             <span>
-              Exp: <strong>{project.defaultExposure}</strong>
-            </span>
-            <span>
-              Trib: <strong>R{project.defaultRoofTrib} / F{project.defaultFloorTrib} ft</strong>
-            </span>
-            <span>
-              Wall Ht:{' '}
-              <strong>
-                {project.defaultWallHeightFt} ft
-                {project.defaultWallHeightFt > 0
-                  ? ` (+${project.defaultWallHeightFt * WALL_DEAD_PSF} plf)`
-                  : ''}
-              </strong>
+              Project Exposure: <strong>{project.defaultExposure}</strong>
             </span>
           </div>
         </div>
@@ -271,7 +257,7 @@ export function CalculatorView({
             <h2 id="sizing-inputs-heading" className="panel-title">
               Step 2 — Size a Header
             </h2>
-            <span className="field-hint">Only span &amp; snow type needed</span>
+            <span className="field-hint">Press Enter to add</span>
           </div>
 
           <div className="panel-body field-stack" onKeyDown={handleRapidKeyDown}>
@@ -290,7 +276,7 @@ export function CalculatorView({
                 />
               </div>
 
-              <div className="field-group" style={{ width: '96px' }}>
+              <div className="field-group" style={{ width: '86px' }}>
                 <label htmlFor="calc-qty" className="field-label">
                   Qty
                 </label>
@@ -306,26 +292,43 @@ export function CalculatorView({
               </div>
             </div>
 
-            <div className="field-group">
-              <div className="field-label-row">
+            <div className="modal-grid">
+              <div className="field-group">
                 <label htmlFor="calc-span" className="field-label">
                   Header Span (ft)
                 </label>
-                <span className="field-hint">Press Enter to add</span>
+                <select
+                  ref={spanSelectRef}
+                  id="calc-span"
+                  className="select-input mono select-lg"
+                  value={spanFt}
+                  onChange={(e) => onChangeSpan(Number.parseInt(e.target.value, 10))}
+                >
+                  {SPAN_OPTIONS.map((val) => (
+                    <option key={val} value={val}>
+                      {val} ft
+                    </option>
+                  ))}
+                </select>
               </div>
-              <select
-                ref={spanSelectRef}
-                id="calc-span"
-                className="select-input mono select-lg"
-                value={spanFt}
-                onChange={(e) => onChangeSpan(Number.parseInt(e.target.value, 10))}
-              >
-                {SPAN_OPTIONS.map((val) => (
-                  <option key={val} value={val}>
-                    {val} ft
-                  </option>
-                ))}
-              </select>
+
+              <div className="field-group">
+                <label htmlFor="calc-opening-height" className="field-label">
+                  Opening Height (RO)
+                </label>
+                <select
+                  id="calc-opening-height"
+                  className="select-input mono select-lg"
+                  value={openingHeightIn}
+                  onChange={(e) => setOpeningHeightIn(Number.parseInt(e.target.value, 10))}
+                >
+                  {OPENING_HEIGHT_OPTIONS.map((opt) => (
+                    <option key={opt.valueIn} value={opt.valueIn}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
 
             <div className="field-group">
@@ -342,7 +345,7 @@ export function CalculatorView({
                   <Flame size={18} />
                   <div>
                     <div className="snow-toggle-title">Heated Roof</div>
-                    <div className="snow-toggle-val">Snow = {project.heatedSnow}</div>
+                    <div className="snow-toggle-val">{project.heatedSnow} psf</div>
                   </div>
                 </button>
 
@@ -357,15 +360,91 @@ export function CalculatorView({
                   <Snowflake size={18} />
                   <div>
                     <div className="snow-toggle-title">Unheated Roof</div>
-                    <div className="snow-toggle-val">Snow = {project.unheatedSnow}</div>
+                    <div className="snow-toggle-val">{project.unheatedSnow} psf</div>
                   </div>
                 </button>
               </div>
             </div>
 
+            {/* Per-header tributaries directly visible on Step 2 */}
+            <div className="modal-grid">
+              <div className="field-group">
+                <label htmlFor="calc-roof-trib" className="field-label">
+                  Roof Tributary (ft)
+                </label>
+                <select
+                  id="calc-roof-trib"
+                  className="select-input mono"
+                  value={roofTribFt}
+                  onChange={(e) => setRoofTribFt(Number.parseInt(e.target.value, 10))}
+                >
+                  {ROOF_TRIB_OPTIONS.map((v) => (
+                    <option key={v} value={v}>
+                      {v} ft
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="field-group">
+                <label htmlFor="calc-floor-trib" className="field-label">
+                  Floor Tributary (ft)
+                </label>
+                <select
+                  id="calc-floor-trib"
+                  className="select-input mono"
+                  value={floorTribFt}
+                  onChange={(e) => setFloorTribFt(Number.parseInt(e.target.value, 10))}
+                >
+                  {FLOOR_TRIB_OPTIONS.map((v) => (
+                    <option key={v} value={v}>
+                      {v} ft
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="field-group">
+                <label htmlFor="calc-wall-height" className="field-label">
+                  Wall Ht Above ({WALL_DEAD_PSF} psf)
+                </label>
+                <select
+                  id="calc-wall-height"
+                  className="select-input mono"
+                  value={wallHeightFt}
+                  onChange={(e) => setWallHeightFt(Number.parseInt(e.target.value, 10))}
+                >
+                  {WALL_HEIGHT_OPTIONS.map((v) => (
+                    <option key={v} value={v}>
+                      {v === 0 ? '0 ft' : `${v} ft (+${v * WALL_DEAD_PSF} plf)`}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="field-group">
+                <label htmlFor="calc-exposure" className="field-label">
+                  Wind Exposure
+                </label>
+                <select
+                  id="calc-exposure"
+                  className="select-input mono"
+                  value={exposure}
+                  onChange={(e) => setExposure(e.target.value as WindExposure)}
+                >
+                  {EXPOSURE_OPTIONS.map((v) => (
+                    <option key={v} value={v}>
+                      Exp {v}
+                      {v === 'D' ? ' (PE req’d)' : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
             <div className="field-group">
               <label htmlFor="calc-note" className="field-label">
-                Note <span className="field-hint">(optional, printed on calc page)</span>
+                Note <span className="field-hint">(optional)</span>
               </label>
               <input
                 id="calc-note"
@@ -375,114 +454,6 @@ export function CalculatorView({
                 onChange={(e) => setNote(e.target.value)}
                 placeholder="e.g., Great room slider"
               />
-            </div>
-
-            <div className="override-block">
-              <button
-                type="button"
-                className="override-toggle"
-                onClick={() => setShowOverrides((s) => !s)}
-                aria-expanded={showOverrides}
-              >
-                <span>
-                  Override exposure / tributaries{hasCustomOverride ? ' (active)' : ''}
-                </span>
-                {showOverrides ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-              </button>
-
-              {showOverrides && (
-                <div className="override-grid">
-                  <div className="field-group">
-                    <label htmlFor="ov-exp" className="field-label">
-                      Exposure
-                    </label>
-                    <select
-                      id="ov-exp"
-                      className="select-input mono"
-                      value={activeExposure}
-                      onChange={(e) => setOverrideExp(e.target.value as WindExposure)}
-                    >
-                      {EXPOSURE_OPTIONS.map((v) => (
-                        <option key={v} value={v}>
-                          Exp {v}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="field-group">
-                    <label htmlFor="ov-roof" className="field-label">
-                      Roof Trib
-                    </label>
-                    <select
-                      id="ov-roof"
-                      className="select-input mono"
-                      value={activeRoofTrib}
-                      onChange={(e) => setOverrideRoof(Number.parseInt(e.target.value, 10))}
-                    >
-                      {ROOF_TRIB_OPTIONS.map((v) => (
-                        <option key={v} value={v}>
-                          {v} ft
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="field-group">
-                    <label htmlFor="ov-floor" className="field-label">
-                      Floor Trib
-                    </label>
-                    <select
-                      id="ov-floor"
-                      className="select-input mono"
-                      value={activeFloorTrib}
-                      onChange={(e) => setOverrideFloor(Number.parseInt(e.target.value, 10))}
-                    >
-                      {FLOOR_TRIB_OPTIONS.map((v) => (
-                        <option key={v} value={v}>
-                          {v} ft
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="field-group" style={{ gridColumn: '1 / -1' }}>
-                    <label htmlFor="ov-wall" className="field-label">
-                      Ext. Wall Height on Header ({WALL_DEAD_PSF} psf dead load)
-                    </label>
-                    <select
-                      id="ov-wall"
-                      className="select-input mono"
-                      value={activeWallHeight}
-                      onChange={(e) => setOverrideWallHeight(Number.parseInt(e.target.value, 10))}
-                    >
-                      {WALL_HEIGHT_OPTIONS.map((v) => (
-                        <option key={v} value={v}>
-                          {v === 0
-                            ? '0 ft (no wall above header)'
-                            : `${v} ft (+${v * WALL_DEAD_PSF} plf dead load)`}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {hasCustomOverride && (
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      style={{ gridColumn: '1 / -1' }}
-                      onClick={() => {
-                        setOverrideExp(null);
-                        setOverrideRoof(null);
-                        setOverrideFloor(null);
-                        setOverrideWallHeight(null);
-                      }}
-                    >
-                      Reset to Project Setup Defaults
-                    </button>
-                  )}
-                </div>
-              )}
             </div>
           </div>
         </section>
@@ -500,7 +471,10 @@ export function CalculatorView({
               </span>
             )}
             {result.kind === 'ENGINEERED_OK' && (
-              <span className="status-pill ok" style={{ background: '#e9f1f6', color: '#1e4d6b', borderColor: '#b7d5e8' }}>
+              <span
+                className="status-pill ok"
+                style={{ background: '#e9f1f6', color: '#1e4d6b', borderColor: '#b7d5e8' }}
+              >
                 <CheckCircle2 size={14} />
                 Engineered NDS ({result.material}) — PE Review
               </span>
@@ -508,7 +482,9 @@ export function CalculatorView({
             {(result.kind === 'ENGINEERING_REQUIRED' || result.kind === 'ENGINEERED_EXCEEDED') && (
               <span className="status-pill eng">
                 <AlertTriangle size={14} />
-                {result.kind === 'ENGINEERED_EXCEEDED' ? 'Exceeds Catalog — Custom PE' : 'Engineering Required'}
+                {result.kind === 'ENGINEERED_EXCEEDED'
+                  ? 'Exceeds Catalog — Custom PE'
+                  : 'Engineering Required'}
               </span>
             )}
             {result.kind === 'NOT_FOUND' && (
@@ -522,7 +498,7 @@ export function CalculatorView({
               {result.kind === 'OK' || result.kind === 'ENGINEERING_REQUIRED'
                 ? `Excel source_row: ${result.sourceRow}`
                 : result.kind === 'ENGINEERED_OK' || result.kind === 'ENGINEERED_EXCEEDED'
-                  ? 'NDS-2018 ASD (HF #2 → LVL → PSL)'
+                  ? 'NDS-2018 ASD (2-ply first)'
                   : 'Excel source_row: —'}
             </span>
           </div>
@@ -551,11 +527,13 @@ export function CalculatorView({
                   </div>
 
                   <div className="metric-box">
-                    <div className="metric-label">Trimmer Studs</div>
+                    <div className="metric-label">Trimmers (ea side)</div>
                     <div className="metric-value" id="result-trimmers">
                       {result.trimmers}
                     </div>
-                    <div className="metric-sub">Each side (per schedule)</div>
+                    <div className="metric-sub" id="result-trimmer-length">
+                      Cut: {formatFeetInches(trimmerCutLengthIn)} ({trimmerCutLengthIn}&quot;)
+                    </div>
                   </div>
 
                   <div className="metric-box">
@@ -592,11 +570,11 @@ export function CalculatorView({
                   </div>
 
                   <div className="metric-box">
-                    <div className="metric-label">Trimmer Studs</div>
-                    <div className="metric-value" style={{ color: 'var(--danger)' }}>
-                      —
+                    <div className="metric-label">Trimmer Cut Length</div>
+                    <div className="metric-value" style={{ fontSize: '1.3rem' }}>
+                      {formatFeetInches(trimmerCutLengthIn)}
                     </div>
-                    <div className="metric-sub">Requires engineering</div>
+                    <div className="metric-sub">{trimmerCutLengthIn}&quot; (RO − 1.5&quot; plate)</div>
                   </div>
 
                   <div className="metric-box">
@@ -627,16 +605,26 @@ export function CalculatorView({
                     <div className="metric-value" id="result-members">
                       {result.members}
                     </div>
-                    <div className="metric-sub">{result.material}</div>
+                    <div className="metric-sub">
+                      {result.material}
+                      {result.selectedMember
+                        ? ` · ${(5.5 - result.selectedMember.plies * result.selectedMember.widthIn).toFixed(2).replace(/\.00$/, '')}" cavity`
+                        : ''}
+                    </div>
                   </div>
 
                   <div className="metric-box">
-                    <div className="metric-label">Min Trimmer Studs</div>
+                    <div className="metric-label">Trimmers (ea side)</div>
                     <div className="metric-value" id="result-trimmers">
                       {result.trimmers}
                     </div>
+                    <div className="metric-sub" id="result-trimmer-length">
+                      Cut: {formatFeetInches(result.loads.trimmerCutLengthIn)} ({result.loads.trimmerCutLengthIn}&quot;)
+                    </div>
                     <div className="metric-sub">
-                      HF #2 plate Fc⊥=405 psi ({result.loads.bearingLengthIn.toFixed(1)}&quot; brg)
+                      Gov: {result.loads.trimmerGoverningMode === 'buckling'
+                        ? `NDS buckling (Cp=${result.loads.trimmerCp.toFixed(2)})`
+                        : `bearing 405 psi (${result.loads.bearingLengthIn.toFixed(1)}" brg)`}
                     </div>
                   </div>
 
@@ -653,41 +641,53 @@ export function CalculatorView({
                   </div>
                 </div>
 
-                <div className="input-summary-strip" style={{ gap: '6px 16px' }}>
-                  <span>Combo: {result.loads.governingComboLabel} (CD={result.loads.governingCd})</span>
-                  <span>w={Math.round(result.loads.wGovPlf)} plf</span>
+                <div className="input-summary-strip" style={{ gap: '6px 14px' }}>
+                  <span>
+                    B/V Combo: {result.loads.governingComboLabel} (CD={result.loads.governingCd})
+                  </span>
+                  <span>
+                    R={Math.round(result.loads.reactionLbs).toLocaleString()} lb (
+                    {result.loads.reactionComboLabel})
+                  </span>
                   {result.wallHeightFt > 0 && (
                     <span>
-                      Wall Dead: +{Math.round(result.loads.wWallPlf)} plf ({result.wallHeightFt} ft × {WALL_DEAD_PSF} psf)
+                      Wall Dead: +{Math.round(result.loads.wWallPlf)} plf ({result.wallHeightFt} ft ×{' '}
+                      {WALL_DEAD_PSF} psf)
                     </span>
                   )}
                   <span>Bending: {(result.loads.bendingUtil * 100).toFixed(0)}%</span>
                   <span>Shear: {(result.loads.shearUtil * 100).toFixed(0)}%</span>
-                  <span>Snow Defl: {(result.loads.snowDeflUtil * 100).toFixed(0)}%</span>
+                  <span>Roof/Snow Defl: {(result.loads.snowDeflUtil * 100).toFixed(0)}%</span>
                   <span>Total Defl: {(result.loads.totalDeflUtil * 100).toFixed(0)}%</span>
                   <span>Bearing: {(result.loads.bearingUtil * 100).toFixed(0)}%</span>
+                  <span>Buckling: {(result.loads.trimmerBucklingUtil * 100).toFixed(0)}%</span>
                 </div>
+
                 {result.exposureDWarning && (
-                  <p
-                    className="field-hint"
-                    style={{
-                      marginTop: '-6px',
-                      color: 'var(--danger)',
-                      fontWeight: 600,
-                    }}
-                  >
+                  <p className="field-hint" style={{ marginTop: '-6px', color: 'var(--danger)', fontWeight: 600 }}>
                     Wind Exposure D is not in prescriptive IRC Table R602.7.5. King stud count shown
                     uses Exposure C as a minimum reference baseline only — PE wind verification is
                     required.
                   </p>
                 )}
+
+                {result.loads.beamStabilityWarning && (
+                  <p className="field-hint" style={{ marginTop: '-8px', color: 'var(--warn)', fontWeight: 600 }}>
+                    Lateral Support Note (NDS 3.3.3): d/b ratio ={' '}
+                    {result.loads.depthToWidthRatio.toFixed(2)} (&gt; 4.0). Provide continuous
+                    lateral bracing along the compression edge.
+                  </p>
+                )}
+
                 <p className="field-hint" style={{ marginTop: '-10px' }}>
-                  Roof live load <code>Lr = 20 psf</code> checked non-concurrent with snow{' '}
-                  <code>S = {result.roofSnowPsf} psf</code> per ASCE 7 ASD 2.4.1.{' '}
+                  Roof live <code>Lr = 20 psf</code> checked non-concurrent with snow{' '}
+                  <code>S = {result.roofSnowPsf} psf</code> (ASCE 7 ASD 2.4.1). Shear checked
+                  conservatively at support (<code>V = R</code>). Trimmer cut length = RO −{' '}
+                  <code>1.5&quot;</code> single bottom plate.{' '}
                   {result.wallHeightFt > 0 && (
                     <>
-                      2x6 wall dead load uses <code>15 psf</code> (conservative vs. ASCE 7
-                      C3.1-1a typical ~11–12 psf siding).{' '}
+                      2x6 wall dead = <code>15 psf</code> (conservative vs. ASCE 7 C3.1-1a
+                      ~11–12 psf).{' '}
                     </>
                   )}
                   {result.note}
@@ -698,7 +698,7 @@ export function CalculatorView({
             {result.kind === 'ENGINEERED_EXCEEDED' && (
               <>
                 <div>
-                  <div className="result-primary-label">Engineered Status (80–150 psf)</div>
+                  <div className="result-primary-label">Engineered Status</div>
                   <div className="result-alert-title" id="result-eng-message">
                     {result.description}
                   </div>
@@ -708,14 +708,19 @@ export function CalculatorView({
                 <div className="metrics-grid">
                   <div className="metric-box">
                     <div className="metric-label">End Reaction</div>
-                    <div className="metric-value" style={{ fontSize: '1.35rem', color: 'var(--danger)' }}>
+                    <div
+                      className="metric-value"
+                      style={{ fontSize: '1.35rem', color: 'var(--danger)' }}
+                    >
                       {Math.round(result.loads.reactionLbs).toLocaleString()} lb
                     </div>
-                    <div className="metric-sub">Governing: {result.loads.governingComboLabel}</div>
+                    <div className="metric-sub">Governing: {result.loads.reactionComboLabel}</div>
                   </div>
                   <div className="metric-box">
-                    <div className="metric-label">Min Trimmers</div>
-                    <div className="metric-value" style={{ color: 'var(--danger)' }}>—</div>
+                    <div className="metric-label">Trimmer Cut Length</div>
+                    <div className="metric-value" style={{ fontSize: '1.3rem' }}>
+                      {formatFeetInches(result.loads.trimmerCutLengthIn)}
+                    </div>
                     <div className="metric-sub">Custom PE design</div>
                   </div>
                   <div className="metric-box">
@@ -743,12 +748,13 @@ export function CalculatorView({
             <div className="input-summary-strip" aria-label="Applied lookup key">
               <span>Mark: {mark}</span>
               <span>Span: {spanFt} ft</span>
+              <span>RO: {formatFeetInches(openingHeightIn)}</span>
               <span>
-                {snowType === 'heated' ? 'Heated' : 'Unheated'} Snow: {activeSnow}
+                {snowType === 'heated' ? 'Heated' : 'Unheated'}: {activeSnow} psf
               </span>
-              <span>Exp: {activeExposure}</span>
-              <span>Roof Trib: {activeRoofTrib} ft</span>
-              <span>Floor Trib: {activeFloorTrib} ft</span>
+              <span>Exp: {exposure}</span>
+              <span>R:{roofTribFt} / F:{floorTribFt} ft</span>
+              <span>Wall: {wallHeightFt} ft</span>
             </div>
 
             <div className="result-actions">
@@ -798,7 +804,7 @@ export function CalculatorView({
               id="btn-import-batch-csv"
               className="btn btn-secondary"
               onClick={() => csvInputRef.current?.click()}
-              title="Import multiple openings from a CSV (Mark, Qty, Span, SnowType, Note)"
+              title="Import multiple openings from a CSV"
             >
               <Upload size={15} />
               Import Batch CSV
@@ -906,9 +912,9 @@ export function CalculatorView({
         {items.length === 0 ? (
           <div className="empty-state">
             <p>
-              Select a span and roof snow type above, press <strong>Enter</strong> (or click{' '}
-              <strong>Add Calc to Report</strong>), or <strong>Import Batch CSV</strong> to build
-              your multi-page PDF report.
+              Enter header span, opening height, and tributaries above, then press{' '}
+              <strong>Enter</strong> (or click <strong>Add Calc to Report</strong>) to build your
+              multi-page PDF report.
             </p>
           </div>
         ) : (
@@ -919,20 +925,23 @@ export function CalculatorView({
                   <th className="center-cell">Page</th>
                   <th>Mark</th>
                   <th className="center-cell">Qty</th>
-                  <th className="num-cell">Span (ft)</th>
-                  <th className="center-cell">Snow Type</th>
+                  <th className="num-cell">Span</th>
+                  <th className="center-cell">RO Ht</th>
+                  <th className="center-cell">Trimmer Cut</th>
+                  <th className="center-cell">Trib (R/F/W)</th>
                   <th className="num-cell">Snow</th>
                   <th className="center-cell">Exp</th>
                   <th>Header (description)</th>
-                  <th className="center-cell">Members</th>
-                  <th className="center-cell">Trimmers</th>
+                  <th className="center-cell">Trim</th>
                   <th className="center-cell">Kings</th>
-                  <th className="center-cell">Row</th>
+                  <th className="center-cell">Basis</th>
                   <th className="center-cell">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredItems.map(({ item, pageNumber, res }) => {
+                  const roIn = item.opening_height_in ?? DEFAULT_OPENING_HEIGHT_IN;
+                  const cutIn = computeTrimmerCutLengthIn(roIn);
                   const rowClass =
                     res.kind === 'ENGINEERING_REQUIRED' || res.kind === 'ENGINEERED_EXCEEDED'
                       ? 'row-eng'
@@ -948,17 +957,19 @@ export function CalculatorView({
                         {item.mark}
                       </td>
                       <td className="center-cell mono-cell">{item.qty}</td>
-                      <td className="num-cell">{item.span_ft}</td>
-                      <td className="center-cell">
-                        {item.snowType === 'heated'
-                          ? 'Heated'
-                          : item.snowType === 'unheated'
-                            ? 'Unheated'
-                            : 'Custom'}
+                      <td className="num-cell">{item.span_ft}′</td>
+                      <td className="center-cell mono-cell">{formatFeetInches(roIn)}</td>
+                      <td className="center-cell mono-cell">{formatFeetInches(cutIn)}</td>
+                      <td className="center-cell mono-cell" style={{ fontSize: '0.78rem' }}>
+                        {item.roof_trib_ft}/{item.floor_trib_ft}/{item.wall_height_ft ?? 0}
                       </td>
                       <td className="num-cell">{item.roof_snow}</td>
                       <td className="center-cell mono-cell">{item.exposure}</td>
-                      <td className={res.kind === 'OK' || res.kind === 'ENGINEERED_OK' ? 'mono-cell' : ''}>
+                      <td
+                        className={
+                          res.kind === 'OK' || res.kind === 'ENGINEERED_OK' ? 'mono-cell' : ''
+                        }
+                      >
                         {res.kind === 'OK' || res.kind === 'ENGINEERED_OK' ? (
                           res.description
                         ) : (
@@ -970,9 +981,6 @@ export function CalculatorView({
                                 : 'Not in schedule'}
                           </strong>
                         )}
-                      </td>
-                      <td className="center-cell mono-cell">
-                        {res.kind === 'OK' || res.kind === 'ENGINEERED_OK' ? res.members : '—'}
                       </td>
                       <td className="center-cell mono-cell">
                         {res.kind === 'OK' || res.kind === 'ENGINEERED_OK' ? res.trimmers : '—'}
@@ -987,7 +995,7 @@ export function CalculatorView({
                       </td>
                       <td className="center-cell mono-cell">
                         {res.kind === 'OK' || res.kind === 'ENGINEERING_REQUIRED'
-                          ? res.sourceRow
+                          ? `R${res.sourceRow}`
                           : res.kind === 'ENGINEERED_OK' || res.kind === 'ENGINEERED_EXCEEDED'
                             ? 'NDS'
                             : '—'}

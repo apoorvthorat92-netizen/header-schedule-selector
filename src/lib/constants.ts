@@ -8,6 +8,21 @@ export const ROOF_TRIB_OPTIONS: readonly number[] = [0, 5, 10, 15, 20, 25] as co
 export const FLOOR_TRIB_OPTIONS: readonly number[] = [0, 10, 15, 20, 25] as const;
 export const WALL_HEIGHT_OPTIONS: readonly number[] = [0, 8, 9, 10, 11, 12, 14, 16, 18, 20] as const;
 export const WALL_DEAD_PSF = 15; // Conservative 2x6 exterior stud wall dead load (ASCE 7 C3.1-1a typical: ~11-12 psf siding, higher with stucco)
+export const OPENING_HEIGHT_OPTIONS: readonly { valueIn: number; label: string }[] = [
+  { valueIn: 36, label: '3\'-0" (36")' },
+  { valueIn: 48, label: '4\'-0" (48")' },
+  { valueIn: 60, label: '5\'-0" (60")' },
+  { valueIn: 72, label: '6\'-0" (72")' },
+  { valueIn: 80, label: '6\'-8" (80") — std door' },
+  { valueIn: 84, label: '7\'-0" (84")' },
+  { valueIn: 96, label: '8\'-0" (96")' },
+  { valueIn: 108, label: '9\'-0" (108")' },
+  { valueIn: 120, label: '10\'-0" (120")' },
+  { valueIn: 144, label: '12\'-0" (144")' },
+  { valueIn: 168, label: '14\'-0" (168")' },
+] as const;
+export const DEFAULT_OPENING_HEIGHT_IN = 80;
+export const BOTTOM_PLATE_THICKNESS_IN = 1.5;
 export const ROOF_SNOW_OPTIONS: readonly number[] = [0, 10, 20, 30, 40, 50, 60, 70] as const;
 export const EXTENDED_SNOW_OPTIONS: readonly number[] = [
   80, 90, 100, 110, 120, 130, 140, 150,

@@ -1,7 +1,11 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { DESIGN_CRITERIA } from './constants';
-import { resolveHeader } from './engineered';
+import { DEFAULT_OPENING_HEIGHT_IN, DESIGN_CRITERIA } from './constants';
+import {
+  computeTrimmerCutLengthIn,
+  formatFeetInches,
+  resolveHeader,
+} from './engineered';
 import { HEADER_DATASET } from './lookup';
 import type { ProjectState, ScheduleItem } from './types';
 
@@ -363,6 +367,11 @@ export function downloadFullReportPdf(state: ProjectState): void {
       body: [
         ['Header Mark / Quantity', `${item.mark}  (Qty: ${item.qty})`, 'Entered per header'],
         ['Header Span', `${item.span_ft} ft`, 'Entered per header'],
+        [
+          'Opening Height / Trimmer Cut',
+          `RO ${formatFeetInches(item.opening_height_in ?? DEFAULT_OPENING_HEIGHT_IN)}  →  Cut ${formatFeetInches(computeTrimmerCutLengthIn(item.opening_height_in ?? DEFAULT_OPENING_HEIGHT_IN))}`,
+          'RO − 1.5" bottom plate',
+        ],
         ['Roof Snow Condition', snowTypeLabel, 'Selected per header'],
         ['Applied Roof Snow Load (S)', `${item.roof_snow} psf`, isEngineered ? 'NDS-2018 ASD mode' : 'header_table.csv'],
         ['Roof Live Load (Lr)', '20 psf (non-concurrent with S)', 'ASCE 7 ASD 2.4.1'],
@@ -492,15 +501,15 @@ export function downloadFullReportPdf(state: ProjectState): void {
 
       if (isEngOk) {
         doc.setFont('courier', 'normal');
-        doc.setFontSize(7.6);
+        doc.setFontSize(7.2);
         doc.setTextColor(45, 55, 68);
         doc.text(
-          `Combo: ${res.loads.governingComboLabel} (CD=${res.loads.governingCd})  |  w=${Math.round(res.loads.wGovPlf)} plf  |  R=${Math.round(res.loads.reactionLbs)} lb`,
+          `B/V Combo: ${res.loads.governingComboLabel} (CD=${res.loads.governingCd})  |  R=${Math.round(res.loads.reactionLbs)} lb (${res.loads.reactionComboLabel})  |  Trimmer Cut: ${formatFeetInches(res.loads.trimmerCutLengthIn)} (${res.loads.trimmerGoverningMode})`,
           margin + 16,
           boxTop + 143
         );
         doc.text(
-          `Utilization -> Bending: ${(res.loads.bendingUtil * 100).toFixed(0)}%  |  Shear: ${(res.loads.shearUtil * 100).toFixed(0)}%  |  Snow Defl (L/360): ${(res.loads.snowDeflUtil * 100).toFixed(0)}%  |  Total Defl (L/240): ${(res.loads.totalDeflUtil * 100).toFixed(0)}%  |  Brg (405 psi): ${(res.loads.bearingUtil * 100).toFixed(0)}%`,
+          `Util -> B:${(res.loads.bendingUtil * 100).toFixed(0)}%  V:${(res.loads.shearUtil * 100).toFixed(0)}%  SnowDefl:${(res.loads.snowDeflUtil * 100).toFixed(0)}%  TotDefl:${(res.loads.totalDeflUtil * 100).toFixed(0)}%  Brg:${(res.loads.bearingUtil * 100).toFixed(0)}%  Buckle(Cp=${res.loads.trimmerCp.toFixed(2)}):${(res.loads.trimmerBucklingUtil * 100).toFixed(0)}%`,
           margin + 16,
           boxTop + 157
         );
