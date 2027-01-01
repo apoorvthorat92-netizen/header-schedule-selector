@@ -7,11 +7,16 @@ import {
   FileSpreadsheet,
   Flame,
   HelpCircle,
+  Layers,
+  Pencil,
   Plus,
   Settings2,
   Snowflake,
   Trash2,
+  X,
 } from 'lucide-react';
+import { FieldTooltip } from './FieldTooltip';
+import { WallSectionSvg } from './WallSectionSvg';
 import {
   DEFAULT_OPENING_HEIGHT_IN,
   FLOOR_TRIB_OPTIONS,
@@ -27,6 +32,7 @@ import {
   resolveHeader,
 } from '../lib/engineered';
 import { downloadFullReportPdf, downloadScheduleCsv, downloadSchedulePdf } from '../lib/export';
+import { computeQaSummary } from '../lib/qaChecks';
 import { sortItemsByLevel } from '../lib/storage';
 import type { ProjectInfo, ProjectState, ScheduleItem, SnowType } from '../lib/types';
 
@@ -40,12 +46,22 @@ interface CalculatorViewProps {
   onChangeSnowType: (type: SnowType) => void;
   onEditSetup: () => void;
   onAddToReport: (entry: Omit<ScheduleItem, 'id'>) => void;
+  onUpdateItem: (id: string, entry: Omit<ScheduleItem, 'id'>) => void;
   onDuplicateItem: (id: string) => void;
+  onDuplicateToLevel: (id: string, targetLevel: string) => void;
+  onRenameLevel: (fromLevel: string, toLevel: string) => void;
   onDeleteItem: (id: string) => void;
   onClearAll: () => void;
 }
 
 type ReportFilter = 'ALL' | 'OK' | 'ENGINEERED' | 'ACTION';
+
+const OPENING_PRESETS = [
+  { label: 'Std Door', hint: "3'×6'-8\"", spanFt: 3, openingHeightIn: 80 },
+  { label: 'Slider', hint: "6'×8'-0\"", spanFt: 6, openingHeightIn: 96 },
+  { label: 'Window', hint: "4'×5'-0\"", spanFt: 4, openingHeightIn: 60 },
+  { label: 'Garage', hint: "16'×8'-0\"", spanFt: 16, openingHeightIn: 96 },
+] as const;
 
 export function CalculatorView({
   project,
@@ -57,10 +73,14 @@ export function CalculatorView({
   onChangeSnowType,
   onEditSetup,
   onAddToReport,
+  onUpdateItem,
   onDuplicateItem,
+  onDuplicateToLevel,
+  onRenameLevel,
   onDeleteItem,
   onClearAll,
 }: CalculatorViewProps) {
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [level, setLevel] = useState('');
   const [customMark, setCustomMark] = useState<string | null>(null);
   const [qty, setQty] = useState(1);
@@ -71,6 +91,13 @@ export function CalculatorView({
   const [openingHeightIn, setOpeningHeightIn] = useState<number>(DEFAULT_OPENING_HEIGHT_IN);
   const [addedToast, setAddedToast] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<ReportFilter>('ALL');
+
+  // Bulk level action UI states
+  const [renameOpen, setRenameOpen] = useState(false);
+  const [renameFrom, setRenameFrom] = useState('');
+  const [renameTo, setRenameTo] = useState('');
+  const [copyTargetId, setCopyTargetId] = useState<string | null>(null);
+  const [copyTargetLevel, setCopyTargetLevel] = useState('');
 
   const spanSelectRef = useRef<HTMLSelectElement>(null);
 
@@ -90,9 +117,18 @@ export function CalculatorView({
     );
   }, [items]);
 
+  const qa = useMemo(() => computeQaSummary({ project, items }), [project, items]);
+  const duplicatePairSet = useMemo(() => {
+    const set = new Set<string>();
+    for (const d of qa.duplicateMarks) {
+      set.add(`${d.level.toLowerCase()}||${d.mark.toLowerCase()}`);
+    }
+    return set;
+  }, [qa.duplicateMarks]);
+
   useEffect(() => {
     if (!addedToast) return;
-    const t = window.setTimeout(() => setAddedToast(null), 2600);
+    const t = window.setTimeout(() => setAddedToast(null), 2800);
     return () => window.clearTimeout(t);
   }, [addedToast]);
 
@@ -106,11 +142,36 @@ export function CalculatorView({
     opening_height_in: openingHeightIn,
   });
 
+  const handleStartEdit = (item: ScheduleItem) => {
+    setEditingId(item.id);
+    setLevel(item.level ?? '');
+    setCustomMark(item.mark);
+    setQty(item.qty);
+    setNote(item.note ?? '');
+    onChangeSpan(item.span_ft);
+    if (item.snowType === 'heated' || item.snowType === 'unheated') {
+      onChangeSnowType(item.snowType);
+    }
+    setRoofTribFt(item.roof_trib_ft);
+    setFloorTribFt(item.floor_trib_ft);
+    setWallHeightFt(item.wall_height_ft ?? 0);
+    setOpeningHeightIn(item.opening_height_in ?? DEFAULT_OPENING_HEIGHT_IN);
+    spanSelectRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    spanSelectRef.current?.focus();
+  };
+
+  const handleCancelEdit = () => {
+    setEditingId(null);
+    setCustomMark(null);
+    setNote('');
+    setQty(1);
+  };
+
   const handleAdd = () => {
     const cleanLevel = level.trim();
     const cleanMark = mark.trim() || suggestedMark;
     const cleanQty = Number.isFinite(qty) && qty >= 1 ? Math.floor(qty) : 1;
-    onAddToReport({
+    const payload: Omit<ScheduleItem, 'id'> = {
       level: cleanLevel,
       mark: cleanMark,
       qty: cleanQty,
@@ -123,7 +184,19 @@ export function CalculatorView({
       opening_height_in: openingHeightIn,
       snowType,
       note: note.trim(),
-    });
+    };
+
+    if (editingId) {
+      onUpdateItem(editingId, payload);
+      setEditingId(null);
+      setCustomMark(null);
+      setNote('');
+      setQty(1);
+      setAddedToast(`Updated ${cleanLevel ? `${cleanLevel} / ` : ''}${cleanMark}`);
+      return;
+    }
+
+    onAddToReport(payload);
     setCustomMark(null);
     setNote('');
     setQty(1);
@@ -137,7 +210,32 @@ export function CalculatorView({
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       handleAdd();
+    } else if (e.key === 'Escape' && editingId) {
+      handleCancelEdit();
     }
+  };
+
+  const handleApplyRenameLevel = (e: React.FormEvent) => {
+    e.preventDefault();
+    const fromVal = renameFrom || usedLevels[0] || '';
+    const toVal = renameTo.trim();
+    if (!fromVal || !toVal) return;
+    onRenameLevel(fromVal, toVal);
+    if (level.trim().toLowerCase() === fromVal.trim().toLowerCase()) {
+      setLevel(toVal);
+    }
+    setAddedToast(`Renamed "${fromVal}" → "${toVal}"`);
+    setRenameOpen(false);
+    setRenameTo('');
+  };
+
+  const handleApplyCopyToLevel = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!copyTargetId || !copyTargetLevel.trim()) return;
+    onDuplicateToLevel(copyTargetId, copyTargetLevel.trim());
+    setAddedToast(`Copied header to "${copyTargetLevel.trim()}"`);
+    setCopyTargetId(null);
+    setCopyTargetLevel('');
   };
 
   const evaluatedItems = useMemo(
@@ -226,12 +324,30 @@ export function CalculatorView({
         <section className="panel" aria-labelledby="sizing-inputs-heading">
           <div className="panel-header">
             <h2 id="sizing-inputs-heading" className="panel-title">
-              Step 2 — Size a Header
+              {editingId ? `Editing Header (${mark})` : 'Step 2 — Size a Header'}
             </h2>
-            <span className="field-hint">Press Enter to add</span>
+            <span className="field-hint">
+              {editingId ? 'Press Enter to save · Esc to cancel' : 'Press Enter to add'}
+            </span>
           </div>
 
           <div className="panel-body field-stack" onKeyDown={handleRapidKeyDown}>
+            <div className="preset-row" role="group" aria-label="Quick opening presets">
+              <span className="preset-label">Presets:</span>
+              {OPENING_PRESETS.map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  className="preset-chip"
+                  onClick={() => {
+                    onChangeSpan(preset.spanFt);
+                    setOpeningHeightIn(preset.openingHeightIn);
+                  }}
+                >
+                  {preset.label} <span className="mono">{preset.hint}</span>
+                </button>
+              ))}
+            </div>
             <div className="sizing-row-inline sizing-row-level">
               <div className="field-group" style={{ flex: 1.15 }}>
                 <label htmlFor="calc-level" className="field-label">
@@ -360,8 +476,12 @@ export function CalculatorView({
             {/* Per-header tributaries directly visible on Step 2 */}
             <div className="setup-grid-3">
               <div className="field-group">
-                <label htmlFor="calc-roof-trib" className="field-label">
-                  Roof Trib (ft)
+                <label htmlFor="calc-roof-trib" className="field-label field-label-with-tip">
+                  <span>Roof Trib (ft)</span>
+                  <FieldTooltip
+                    label="Roof Trib"
+                    text="Half of the roof span carried by this header (not full rafter length). Example: a 20 ft roof truss bearing equally on two walls gives 10 ft trib."
+                  />
                 </label>
                 <select
                   id="calc-roof-trib"
@@ -378,8 +498,12 @@ export function CalculatorView({
               </div>
 
               <div className="field-group">
-                <label htmlFor="calc-floor-trib" className="field-label">
-                  Floor Trib (ft)
+                <label htmlFor="calc-floor-trib" className="field-label field-label-with-tip">
+                  <span>Floor Trib (ft)</span>
+                  <FieldTooltip
+                    label="Floor Trib"
+                    text="Half of the floor joist span supported above this header. Enter 0 ft if the opening supports roof load only."
+                  />
                 </label>
                 <select
                   id="calc-floor-trib"
@@ -396,8 +520,12 @@ export function CalculatorView({
               </div>
 
               <div className="field-group">
-                <label htmlFor="calc-wall-height" className="field-label">
-                  Wall Ht ({WALL_DEAD_PSF} psf)
+                <label htmlFor="calc-wall-height" className="field-label field-label-with-tip">
+                  <span>Wall Ht ({WALL_DEAD_PSF} psf)</span>
+                  <FieldTooltip
+                    label="Wall Height"
+                    text="Height of exterior 2x6 stud wall supported directly above the header (15 psf dead load). Enter 0 ft when supporting only the top plate."
+                  />
                 </label>
                 <select
                   id="calc-wall-height"
@@ -503,6 +631,8 @@ export function CalculatorView({
                     </div>
                   </div>
                 </div>
+
+                <WallSectionSvg description={result.description} members={result.members} />
               </>
             )}
 
@@ -584,6 +714,12 @@ export function CalculatorView({
                     )}
                   </div>
                 </div>
+
+                <WallSectionSvg
+                  description={result.description}
+                  members={result.members ?? 1}
+                  plyWidthIn={result.selectedMember?.widthIn}
+                />
 
                 <div className="input-summary-strip" style={{ gap: '6px 14px' }}>
                   <span>
@@ -696,9 +832,20 @@ export function CalculatorView({
                 className="btn btn-primary btn-lg"
                 onClick={handleAdd}
               >
-                <Plus size={18} />
-                Add Calc to Report ({mark})
+                {editingId ? <Pencil size={17} /> : <Plus size={18} />}
+                {editingId ? `Update Header (${mark})` : `Add Calc to Report (${mark})`}
               </button>
+
+              {editingId && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-lg"
+                  onClick={handleCancelEdit}
+                >
+                  <X size={16} />
+                  Cancel Edit
+                </button>
+              )}
 
               {addedToast && (
                 <span className="feedback-toast" role="status">
@@ -751,6 +898,19 @@ export function CalculatorView({
               <FileSpreadsheet size={15} />
               CSV
             </button>
+            {usedLevels.length > 0 && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => {
+                  setRenameFrom(usedLevels[0]);
+                  setRenameOpen((prev) => !prev);
+                }}
+              >
+                <Layers size={14} />
+                Rename Level
+              </button>
+            )}
             {items.length > 0 && (
               <button
                 type="button"
@@ -758,6 +918,7 @@ export function CalculatorView({
                 onClick={() => {
                   if (window.confirm('Clear all headers from the report queue?')) {
                     onClearAll();
+                    setEditingId(null);
                   }
                 }}
               >
@@ -766,6 +927,98 @@ export function CalculatorView({
             )}
           </div>
         </div>
+
+        {renameOpen && usedLevels.length > 0 && (
+          <form onSubmit={handleApplyRenameLevel} className="inline-level-bar">
+            <span className="inline-level-title">Rename Level:</span>
+            <select
+              className="select-input"
+              value={renameFrom || usedLevels[0]}
+              onChange={(e) => setRenameFrom(e.target.value)}
+            >
+              {usedLevels.map((lv) => (
+                <option key={lv} value={lv}>
+                  {lv}
+                </option>
+              ))}
+            </select>
+            <span aria-hidden="true">→</span>
+            <input
+              type="text"
+              className="text-input"
+              value={renameTo}
+              onChange={(e) => setRenameTo(e.target.value)}
+              placeholder="New level name"
+              required
+              autoFocus
+            />
+            <button type="submit" className="btn btn-primary btn-sm">
+              Apply
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => setRenameOpen(false)}
+            >
+              Cancel
+            </button>
+          </form>
+        )}
+
+        {copyTargetId && (
+          <form onSubmit={handleApplyCopyToLevel} className="inline-level-bar">
+            <span className="inline-level-title">Copy header to Level:</span>
+            <input
+              type="text"
+              list="level-suggestions"
+              className="text-input"
+              value={copyTargetLevel}
+              onChange={(e) => setCopyTargetLevel(e.target.value)}
+              placeholder="e.g., Level 2"
+              required
+              autoFocus
+            />
+            <button type="submit" className="btn btn-primary btn-sm">
+              Copy
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => {
+                setCopyTargetId(null);
+                setCopyTargetLevel('');
+              }}
+            >
+              Cancel
+            </button>
+          </form>
+        )}
+
+        {items.length > 0 && (qa.duplicateMarks.length > 0 || qa.missingLevelCount > 0) && (
+          <div className="qa-inline-warn" role="status">
+            <AlertTriangle size={14} />
+            <span>
+              {qa.duplicateMarks.length > 0 && (
+                <>
+                  Duplicate mark
+                  {qa.duplicateMarks.length === 1 ? '' : 's'}:{' '}
+                  <strong>
+                    {qa.duplicateMarks
+                      .map((d) => `${d.level || 'No Level'} / ${d.mark} (×${d.count})`)
+                      .join(', ')}
+                  </strong>
+                  .{' '}
+                </>
+              )}
+              {qa.missingLevelCount > 0 && (
+                <>
+                  {qa.missingLevelCount} header{qa.missingLevelCount === 1 ? '' : 's'} missing a{' '}
+                  <strong>Level</strong>.
+                </>
+              )}
+            </span>
+          </div>
+        )}
 
         {items.length > 0 && (
           <div className="status-filter-bar" role="group" aria-label="Filter report by status">
@@ -834,8 +1087,12 @@ export function CalculatorView({
                 {filteredItems.map(({ item, pageNumber, res }) => {
                   const roIn = item.opening_height_in ?? DEFAULT_OPENING_HEIGHT_IN;
                   const cutIn = computeTrimmerCutLengthIn(roIn);
-                  const rowClass =
-                    res.kind === 'ENGINEERING_REQUIRED' || res.kind === 'ENGINEERED_EXCEEDED'
+                  const pairKey = `${(item.level ?? '').trim().toLowerCase()}||${item.mark.trim().toLowerCase()}`;
+                  const isDupMark = duplicatePairSet.has(pairKey);
+                  const isEditing = editingId === item.id;
+                  const rowClass = isEditing
+                    ? 'row-editing'
+                    : res.kind === 'ENGINEERING_REQUIRED' || res.kind === 'ENGINEERED_EXCEEDED'
                       ? 'row-eng'
                       : res.kind === 'NOT_FOUND'
                         ? 'row-missing'
@@ -846,16 +1103,26 @@ export function CalculatorView({
                         p.{pageNumber}
                       </td>
                       <td style={{ fontWeight: 500, whiteSpace: 'nowrap' }}>
-                        {item.level?.trim() || '—'}
+                        {item.level?.trim() || (
+                          <span style={{ color: 'var(--warn)', fontWeight: 600 }}>—</span>
+                        )}
                       </td>
                       <td className="mono-cell" style={{ fontWeight: 700 }}>
                         {item.mark}
+                        {isDupMark && (
+                          <span
+                            className="dup-badge"
+                            title="Duplicate Level + Mark in report"
+                          >
+                            DUP
+                          </span>
+                        )}
                       </td>
                       <td className="center-cell mono-cell">{item.qty}</td>
                       <td className="num-cell">{item.span_ft}′</td>
                       <td className="center-cell mono-cell">{formatFeetInches(roIn)}</td>
                       <td className="center-cell mono-cell">{formatFeetInches(cutIn)}</td>
-                      <td className="center-cell mono-cell" style={{ fontSize: '0.78rem' }}>
+                      <td className="center-cell mono-cell">
                         {item.roof_trib_ft}/{item.floor_trib_ft}/{item.wall_height_ft ?? 0}
                       </td>
                       <td className="num-cell">{item.roof_snow}</td>
@@ -900,20 +1167,44 @@ export function CalculatorView({
                           <button
                             type="button"
                             className="btn btn-secondary btn-icon"
+                            onClick={() => handleStartEdit(item)}
+                            title={`Edit ${item.mark}`}
+                            aria-label={`Edit ${item.mark}`}
+                          >
+                            <Pencil size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-icon"
                             onClick={() => onDuplicateItem(item.id)}
                             title={`Duplicate ${item.mark}`}
                             aria-label={`Duplicate ${item.mark}`}
                           >
-                            <Copy size={14} />
+                            <Copy size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-icon"
+                            onClick={() => {
+                              setCopyTargetId(item.id);
+                              setCopyTargetLevel('');
+                            }}
+                            title={`Copy ${item.mark} to another level`}
+                            aria-label={`Copy ${item.mark} to another level`}
+                          >
+                            <Layers size={13} />
                           </button>
                           <button
                             type="button"
                             className="btn btn-danger-ghost btn-icon"
-                            onClick={() => onDeleteItem(item.id)}
+                            onClick={() => {
+                              if (editingId === item.id) handleCancelEdit();
+                              onDeleteItem(item.id);
+                            }}
                             title={`Delete ${item.mark}`}
                             aria-label={`Delete ${item.mark}`}
                           >
-                            <Trash2 size={14} />
+                            <Trash2 size={13} />
                           </button>
                         </div>
                       </td>

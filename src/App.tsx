@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { Calculator, FileDown, FolderCog, FolderOpen, LogOut, Save, ShieldCheck } from 'lucide-react';
+import {
+  BookOpen,
+  Calculator,
+  FileDown,
+  FolderCog,
+  FolderOpen,
+  LogOut,
+  Save,
+  ShieldCheck,
+} from 'lucide-react';
 import { CalculatorView } from './components/CalculatorView';
 import { ExportView } from './components/ExportView';
 import { ProjectSetupView } from './components/ProjectSetupView';
@@ -46,6 +55,13 @@ export function App() {
     }));
   };
 
+  const handleUpdateItem = (id: string, entry: Omit<ScheduleItem, 'id'>) => {
+    setProjectState((prev) => ({
+      ...prev,
+      items: prev.items.map((item) => (item.id === id ? { ...entry, id } : item)),
+    }));
+  };
+
   const handleDuplicateItem = (id: string) => {
     setProjectState((prev) => {
       const idx = prev.items.findIndex((i) => i.id === id);
@@ -60,6 +76,35 @@ export function App() {
       nextItems.splice(idx + 1, 0, duplicate);
       return { ...prev, items: nextItems };
     });
+  };
+
+  const handleDuplicateToLevel = (id: string, targetLevel: string) => {
+    const cleanLevel = targetLevel.trim();
+    setProjectState((prev) => {
+      const source = prev.items.find((i) => i.id === id);
+      if (!source) return prev;
+      const duplicate: ScheduleItem = {
+        ...source,
+        id: createId(),
+        level: cleanLevel,
+        mark: nextSuggestedMark(prev.items),
+      };
+      return { ...prev, items: [...prev.items, duplicate] };
+    });
+  };
+
+  const handleRenameLevel = (fromLevel: string, toLevel: string) => {
+    const fromKey = fromLevel.trim().toLowerCase();
+    const nextName = toLevel.trim();
+    if (!fromKey || !nextName) return;
+    setProjectState((prev) => ({
+      ...prev,
+      items: prev.items.map((item) =>
+        (item.level ?? '').trim().toLowerCase() === fromKey
+          ? { ...item, level: nextName }
+          : item
+      ),
+    }));
   };
 
   const handleDeleteItem = (id: string) => {
@@ -150,6 +195,17 @@ export function App() {
         </nav>
 
         <div className="sidebar-footer">
+          <a
+            href="/how-to-use.pdf"
+            target="_blank"
+            rel="noreferrer"
+            id="btn-help-guide"
+            className="sidebar-action-btn"
+            title="Open the How to Use PDF guide with live example"
+          >
+            <BookOpen size={16} />
+            <span>Help Guide</span>
+          </a>
           <input
             ref={jsonInputRef}
             type="file"
@@ -234,7 +290,10 @@ export function App() {
               onChangeSnowType={setSnowType}
               onEditSetup={() => setActiveTab('setup')}
               onAddToReport={handleAddToReport}
+              onUpdateItem={handleUpdateItem}
               onDuplicateItem={handleDuplicateItem}
+              onDuplicateToLevel={handleDuplicateToLevel}
+              onRenameLevel={handleRenameLevel}
               onDeleteItem={handleDeleteItem}
               onClearAll={handleClearAll}
             />

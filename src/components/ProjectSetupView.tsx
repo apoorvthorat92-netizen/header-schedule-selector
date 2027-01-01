@@ -1,4 +1,5 @@
 import { Flame, Snowflake } from 'lucide-react';
+import { FieldTooltip } from './FieldTooltip';
 import {
   EXPOSURE_OPTIONS,
   EXTENDED_SNOW_OPTIONS,
@@ -182,8 +183,12 @@ export function ProjectSetupView({
           <div className="setup-section">
             <h3 className="setup-section-title">3. Wind Exposure Category</h3>
             <div className="field-group" style={{ maxWidth: '380px' }}>
-              <label htmlFor="setup-exposure" className="field-label">
-                Project Wind Exposure
+              <label htmlFor="setup-exposure" className="field-label field-label-with-tip">
+                <span>Project Wind Exposure</span>
+                <FieldTooltip
+                  label="Project Wind Exposure"
+                  text="B = urban, suburban, or wooded areas. C = open terrain with scattered obstructions. D = flat unobstructed/coastal (PE verification required for king studs)."
+                />
               </label>
               <select
                 id="setup-exposure"

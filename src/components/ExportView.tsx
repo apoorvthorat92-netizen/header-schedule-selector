@@ -1,7 +1,8 @@
-import { FileDown, Printer } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, FileDown, Printer } from 'lucide-react';
 import { DESIGN_CRITERIA } from '../lib/constants';
 import { downloadFullReportPdf, formatExportDate } from '../lib/export';
 import { resolveHeader } from '../lib/engineered';
+import { computeQaSummary } from '../lib/qaChecks';
 import { sortItemsByLevel } from '../lib/storage';
 import type { ProjectState } from '../lib/types';
 
@@ -13,6 +14,7 @@ export function ExportView({ state }: ExportViewProps) {
   const exportDate = formatExportDate();
   const sortedItems = sortItemsByLevel(state.items);
   const hasItems = sortedItems.length > 0;
+  const qa = computeQaSummary(state);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
@@ -49,6 +51,60 @@ export function ExportView({ state }: ExportViewProps) {
             </button>
           </div>
         </div>
+
+        {hasItems && (
+          <div className={`qa-summary-strip ${qa.hasWarnings ? 'has-warn' : 'is-ok'}`} role="status">
+            <div className="qa-summary-counts">
+              {qa.hasWarnings ? <AlertTriangle size={15} /> : <CheckCircle2 size={15} />}
+              <span>
+                <strong>
+                  {qa.totalHeaders} header{qa.totalHeaders === 1 ? '' : 's'}
+                </strong>{' '}
+                ({qa.totalOpenings} total opening{qa.totalOpenings === 1 ? '' : 's'})
+              </span>
+              <span className="qa-chip ok">{qa.okCount} Table OK</span>
+              {qa.engOkCount > 0 && (
+                <span className="qa-chip eng">{qa.engOkCount} NDS (PE Review)</span>
+              )}
+              {qa.engRequiredCount > 0 && (
+                <span className="qa-chip warn">{qa.engRequiredCount} Eng Required</span>
+              )}
+              {qa.exceededCount > 0 && (
+                <span className="qa-chip warn">{qa.exceededCount} Exceeds PSL</span>
+              )}
+            </div>
+
+            {qa.hasWarnings && (
+              <div className="qa-summary-notes">
+                {qa.duplicateMarks.length > 0 && (
+                  <span>
+                    Duplicate:{' '}
+                    <strong>
+                      {qa.duplicateMarks
+                        .map((d) => `${d.level || 'No Level'} / ${d.mark} (×${d.count})`)
+                        .join(', ')}
+                    </strong>
+                  </span>
+                )}
+                {qa.missingLevelCount > 0 && (
+                  <span>
+                    <strong>{qa.missingLevelCount}</strong> missing Level
+                  </span>
+                )}
+                {qa.exposureDCount > 0 && (
+                  <span>
+                    <strong>{qa.exposureDCount}</strong> Exposure D (PE req’d)
+                  </span>
+                )}
+                {qa.missingProjectFields.length > 0 && (
+                  <span>
+                    Blank setup: <strong>{qa.missingProjectFields.join(', ')}</strong>
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </section>
 
       <article className="print-sheet" aria-label="Printable header schedule preview">
